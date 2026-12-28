@@ -39,7 +39,7 @@ html,body{height:100%}
 html{background:var(--bg)}
 body{margin:0;padding:0 env(safe-area-inset-right,0) 0 env(safe-area-inset-left,0);overscroll-behavior:none;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font-b);display:flex;flex-direction:column;-webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 [hidden]{display:none!important}
@@ -57,7 +57,7 @@ p{margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:15px}
 .chip[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-input[type=text],input[type=number],select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--steel);border-radius:10px;background:var(--surface)}
+input[type=text],input[type=number],input[type=password],select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--steel);border-radius:10px;background:var(--surface)}
 label{font-size:14px;font-weight:600;color:var(--ink2);display:block;margin-bottom:4px}
 </style>
 </head>
@@ -256,6 +256,27 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
   <div class="card" id="statsCard"></div>
   <div class="card" id="badgesCard"></div>
   <div class="card" id="backupCard"></div>
+  <div class="card" id="lockCard">
+    <h2>Site lock</h2>
+    <div id="lockOn" hidden style="display:flex;flex-direction:column;gap:12px">
+      <p>This site opens only after your passphrase has been entered on a device. This phone stays unlocked.</p>
+      <button class="btn ghost" data-act="lock-device">Lock this phone now</button>
+    </div>
+    <form id="lockMakeForm" class="form" novalidate hidden>
+      <p>Right now anyone with the link can open this site. They would get an empty app and never see your logs. To keep the site to yourself, pick a passphrase and make a lock code.</p>
+      <input type="text" autocomplete="username" value="Load the Bar" readonly hidden>
+      <div><label for="lockNew">Passphrase, 10 characters or more</label><input id="lockNew" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div><label for="lockNew2">Type it again</label><input id="lockNew2" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <p class="err" id="lockMakeErr" role="alert" hidden></p>
+      <button class="btn" type="submit" id="lockMakeBtn">Make my lock code</button>
+      <div id="lockCodeBox" hidden style="display:flex;flex-direction:column;gap:10px">
+        <label for="lockCode">Your lock code</label>
+        <textarea id="lockCode" rows="3" readonly style="font-size:14px;resize:none"></textarea>
+        <button class="btn ghost" type="button" data-act="lock-copy">Copy the code</button>
+        <p class="sub">This code is not your passphrase and is safe to share. Put it in <b>lock-config.js</b> in the repo. Once that is live, the site asks for your passphrase on every new device. Keep the passphrase somewhere safe: it cannot be recovered from the code.</p>
+      </div>
+    </form>
+  </div>
   <input type="file" id="backupFile" accept="application/json,.json" hidden>
   <div class="row-btn">
     <button class="btn ghost" data-act="setup">Edit your numbers</button>
@@ -337,8 +358,25 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 <div id="sheet" hidden></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="plan.js"></script>
-<script src="logic.js"></script>
-<script src="app.js"></script>
+<!-- ===== Site lock screen (shown only when lock-config.js holds a lock code) ===== -->
+<style>
+#lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.lock-in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px}
+.lock-in .brand{font-size:40px}
+</style>
+<div id="lock" hidden>
+  <form id="lockForm" class="lock-in">
+    <div class="brand">Load the Bar</div>
+    <p>This copy is private. Enter the passphrase to open it.</p>
+    <input type="text" autocomplete="username" value="Load the Bar" readonly hidden>
+    <div><label for="lockPass">Passphrase</label><input id="lockPass" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <p class="err" id="lockMsg" role="alert" hidden></p>
+    <button class="btn" id="lockBtn" type="submit">Unlock</button>
+    <p class="sub">A device stays unlocked after the first time.</p>
+  </form>
+</div>
+
+<script src="lock-config.js"></script>
+<script src="lock.js"></script>
 </body>
 </html>

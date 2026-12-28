@@ -722,6 +722,26 @@
       '<button class="btn" data-act="sheet-close">Got it</button>');
   }
 
+  // ------------------------------------------------------------------ site lock card (the checking itself lives in lock.js)
+  function makeLock() {
+    var a = $('lockNew').value, b = $('lockNew2').value, err = $('lockMakeErr'), btn = $('lockMakeBtn'), msg = '';
+    if (a.length < 10) msg = 'Use at least 10 characters. Four random words work well.';
+    else if (a !== b) msg = 'The two entries do not match.';
+    else if (!window.LTBLock) msg = 'The lock is not available in this browser.';
+    err.textContent = msg; err.hidden = !msg;
+    if (msg) return;
+    btn.disabled = true; btn.textContent = 'Working…';
+    window.LTBLock.make(a).then(function (code) {
+      $('lockCode').value = code; $('lockCodeBox').hidden = false;
+      $('lockNew').value = ''; $('lockNew2').value = '';
+    }, function () { err.textContent = 'Could not make a code on this device. Open the site over https in Safari or Chrome.'; err.hidden = false; })
+      .then(function () { btn.disabled = false; btn.textContent = 'Make my lock code'; });
+  }
+  function paintLockCard() {
+    var on = !!(window.LTBLock && window.LTBLock.configured);
+    $('lockOn').hidden = !on; $('lockMakeForm').hidden = on;
+  }
+
   // ------------------------------------------------------------------ render and events
   function render() {
     TABS.forEach(function (t) { $('v-' + t).hidden = t !== ui.tab; });
@@ -785,7 +805,12 @@
       adopt({ profile: d.profile, days: d.days }); ui.active = null; persistActive(); ui.pick = null;
       closeSheet(); saveMirror(); ui.lastLevel = level(); render(); toast('Backup restored.');
     },
-    'install-dismiss': function () { lsSet(LSK.hint, 1); renderInstall(); }
+    'install-dismiss': function () { lsSet(LSK.hint, 1); renderInstall(); },
+    'lock-device': function () { if (window.LTBLock) window.LTBLock.lockDevice(); },
+    'lock-copy': function () {
+      var box = $('lockCode'), done = function () { toast('Lock code copied.'); };
+      try { navigator.clipboard.writeText(box.value).then(done, function () { box.focus(); box.select(); }); } catch (e) { box.focus(); box.select(); }
+    }
   };
   function bind() {
     document.addEventListener('click', function (ev) {
@@ -806,6 +831,7 @@
         if (!S.profile.startWeight) { S.profile.startWeight = getDay(t).weight; markProfile(); }
         markDay(t); commit(); toast('Logged ' + getDay(t).weight + ' lb.');
       } else if (ev.target.id === 'setupForm') saveSetup();
+      else if (ev.target.id === 'lockMakeForm') makeLock();
     });
     document.addEventListener('input', function (ev) {
       var el = ev.target;
@@ -835,7 +861,7 @@
   var h0 = location.hash.slice(1);
   if (TABS.indexOf(h0) >= 0) ui.tab = h0;
   bind();
+  paintLockCard();
   maintenance();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* not supported */ }
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 })();

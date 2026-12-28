@@ -14,6 +14,12 @@ Do the setup from the Home Screen icon, not the browser tab. The Home Screen app
 
 Everything is stored on the phone, in the browser's local storage. Nothing is sent anywhere. That also means it lives on one device only, so use **Progress > Backup > Save a backup** now and then. The backup is a plain JSON file you can restore on any phone.
 
+## Site lock
+
+The site is open by default. To keep your copy to yourself, open **Progress > Site lock**, pick a passphrase and make a lock code, then put the code in `lock-config.js`. After that the site asks for the passphrase once on each new device.
+
+This is a lock screen, not strong security. The code in this repo is public, so anyone can run their own copy. The lock only keeps other people out of yours. The lock code is a one-way check value, never the passphrase.
+
 ## What is in the plan
 
 - Five session types (lower, upper, full body, mobility, easy cardio) in five lengths: 5, 15, 25, 40 and 55 minutes.
@@ -31,6 +37,7 @@ The numbers are estimates, not medical advice. Sharp pain, swelling or a joint t
 | `plan.js` | Exercises and session templates |
 | `logic.js` | Scoring, calorie maths, streaks, projection |
 | `app.js` | Screens, saving, backup |
+| `lock.js`, `lock-config.js` | The optional site lock |
 | `sw.js` | Offline support |
 | `manifest.webmanifest`, `icons/` | Home Screen name and icon |
 
