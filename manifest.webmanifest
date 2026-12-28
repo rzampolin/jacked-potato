@@ -1,0 +1,16 @@
+{
+  "name": "Load the Bar",
+  "short_name": "Load the Bar",
+  "description": "A training game: finish sessions to load plates on a weekly barbell, earn XP and streaks, and log food against a calorie range.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ECEEF0",
+  "theme_color": "#ECEEF0",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,37 @@
+# Load the Bar
+
+A training game that runs as a web app on your phone. Finish a gym, mobility or cardio session and a coloured plate goes on this week's barbell. Sessions, food logging, streaks and daily quests all feed one XP total and one level.
+
+## Put it on your phone
+
+1. Open the site in Safari on iPhone (or Chrome on Android).
+2. Tap Share, then **Add to Home Screen** (Android: browser menu, then **Install app**).
+3. Open it from the new icon and tap **Set up**.
+
+Do the setup from the Home Screen icon, not the browser tab. The Home Screen app keeps its own data.
+
+## Your data
+
+Everything is stored on the phone, in the browser's local storage. Nothing is sent anywhere. That also means it lives on one device only, so use **Progress > Backup > Save a backup** now and then. The backup is a plain JSON file you can restore on any phone.
+
+## What is in the plan
+
+- Five session types (lower, upper, full body, mobility, easy cardio) in five lengths: 5, 15, 25, 40 and 55 minutes.
+- No fixed days. The app rotates the session types and keeps the same muscles from lifting two days running.
+- Knee- and back-friendly starting points. Every move is a ladder with easier and harder versions.
+- A daily calorie range and protein target from a standard resting-burn formula. The range deliberately gives no points for eating far under it.
+
+The numbers are estimates, not medical advice. Sharp pain, swelling or a joint that gives way are reasons to stop and get it checked.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `index.html` | The page and its styles |
+| `plan.js` | Exercises and session templates |
+| `logic.js` | Scoring, calorie maths, streaks, projection |
+| `app.js` | Screens, saving, backup |
+| `sw.js` | Offline support |
+| `manifest.webmanifest`, `icons/` | Home Screen name and icon |
+
+No build step. Edit a file, push, and the change shows up the second time you open the app.
