@@ -1,6 +1,6 @@
 /* Load the Bar: offline support. Serves the saved copy at once and refreshes it in the background,
    so a new version shows up the second time you open the app after an update. */
-const CACHE = 'ltb-shell-v2';
+const CACHE = 'ltb-shell-v3';
 const SHELL = ['./', 'index.html', 'lock-config.js', 'lock.js', 'plan.js', 'logic.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
@@ -17,7 +17,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(req, { ignoreSearch: true });
-    const fresh = fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; }).catch(() => cached);
+    // 'no-cache' makes the browser check with the server each time, so an update is never hidden by its own HTTP cache.
+    const fresh = fetch(req, { cache: 'no-cache' }).then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; }).catch(() => cached);
     return cached || fresh;
   }));
 });

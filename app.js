@@ -21,11 +21,11 @@
   // ------------------------------------------------------------------ state
   function defaultProfile() {
     return { v: 1, sex: null, heightIn: null, age: null, startWeight: null, startDate: null, job: 1.3, pace: 1,
-      goalWeight: null, weeklyGoal: 1000, tiers: {}, lastW: {}, passes: 0, passWeeks: [], sound: true };
+      goalWeight: null, weeklyGoal: 1000, tiers: {}, lastW: {}, passes: 0, passWeeks: [], sound: true, recapSeen: null };
   }
   var S = { profile: defaultProfile(), days: {} };
   var ui = { tab: 'today', fuelDate: today(), active: null, pick: null, newPlateId: null, pendingPlate: null,
-    rest: null, lastLevel: null, lastDay: today(), sheetClose: null };
+    rest: null, lastLevel: null, lastDay: today(), sheetClose: null, shownWk: null, qSeen: null, qPop: {}, drop: null };
 
   var KEY = 'ltb.v1.local', LSK = { active: 'ltb.active', backupAt: 'ltb.backupAt', hint: 'ltb.installHint' };
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -65,10 +65,33 @@
     opts = opts || {};
     awardPass();
     saveMirror();
+    ui.news = questNews(opts.quiet);
     render();
     var now = level();
     if (ui.lastLevel != null && now > ui.lastLevel && !opts.quiet) toast('Level ' + now + '. ' + L.rankTitle(now) + '.');
     ui.lastLevel = now;
+  }
+
+  // Tell the person the moment a quest flips to done, whichever screen they are on.
+  function questState() {
+    var d = L.dayOf(S, today()), view = clone(d);
+    if (!view.t) { var t = targetsNow(); view.t = t ? { kcal: t.kcal, protein: t.protein } : null; }
+    return L.questsFor(view);
+  }
+  function questNews(silent) {
+    var q = questState(), now = {}, fresh = [];
+    q.list.forEach(function (x) { if (x.done) now[x.id] = 1; });
+    if (ui.qSeen && ui.qSeen.date === today()) Object.keys(now).forEach(function (id) { if (!ui.qSeen.ids[id]) fresh.push(id); });
+    ui.qSeen = { date: today(), ids: now };
+    var news = { list: q.list.filter(function (x) { return fresh.indexOf(x.id) >= 0; }), sweep: q.sweep && fresh.length > 0 };
+    fresh.forEach(function (id) { ui.qPop[id] = 1; });
+    if (fresh.length && !silent) toast(news.sweep ? 'All three quests done. +' + (25 * fresh.length + 25) + ' XP.' : 'Quest done. +' + 25 * fresh.length + ' XP.');
+    return news;
+  }
+  function questLines(news) {
+    if (!news || !news.list.length) return '';
+    return news.list.map(function (x) { return '<div><span>Quest: ' + esc(x.text) + '</span><b>+25</b></div>'; }).join('') +
+      (news.sweep ? '<div><span>All three quests today</span><b>+25</b></div>' : '');
   }
 
   // Hitting the weekly goal banks a rest-day pass (two at most). A pass covers a missed day so the streak survives.
@@ -103,7 +126,9 @@
     if (spendPasses()) changed = true;
     if (changed) saveMirror();
     ui.lastLevel = level();
+    questNews();
     render();
+    maybeRecap();
   }
 
   // ------------------------------------------------------------------ status and backups
@@ -165,19 +190,62 @@
     s.hidden = true; s.innerHTML = ''; ui.sheetClose = null;
     if (cb) cb();
   }
-  function clank() {
-    if (!S.profile.sound) return;
+  function audio() {
+    if (!S.profile.sound) return null;
     try {
-      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      var ac = clank.ac || (clank.ac = new AC()), t = ac.currentTime;
-      [[392, .22], [1174, .12], [2217, .07], [3520, .04]].forEach(function (p, i) {
-        var o = ac.createOscillator(), g = ac.createGain();
-        o.type = i ? 'triangle' : 'sine'; o.frequency.value = p[0];
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p[1], t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38 - i * 0.06);
-        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.42);
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ac = audio.ac || (audio.ac = new AC());
+      if (ac.state === 'suspended' && ac.resume) ac.resume();
+      return ac;
+    } catch (e) { return null; }
+  }
+  function tone(ac, type, freq, at, peak, len) {
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g); g.connect(ac.destination); o.start(at); o.stop(at + len + 0.05);
+  }
+  // Must be called from a tap. delay (seconds) lets the sound land when the plate does.
+  function clank(delay) {
+    var ac = audio();
+    if (ac) { try { var t = ac.currentTime + (delay || 0); [[196, .2, .5], [392, .22, .4], [1174, .12, .3], [2217, .07, .24], [3520, .04, .18]].forEach(function (p, i) { tone(ac, i < 2 ? 'sine' : 'triangle', p[0], t, p[1], p[2]); }); } catch (e) { /* no audio here */ } }
+    try { if (navigator.vibrate) setTimeout(function () { navigator.vibrate(40); }, (delay || 0) * 1000); } catch (e2) { /* no vibration here */ }
+  }
+  function chime(delay) {
+    var ac = audio(); if (!ac) return;
+    try { var t = ac.currentTime + (delay || 0); [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(ac, 'triangle', f, t + i * 0.11, 0.14, 0.32); }); } catch (e) { /* no audio here */ }
+  }
+  function calm() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function tween(el, from, to, ms, write) {
+    if (!el) return;
+    if (calm() || from === to) { write(el, to); return; }
+    var t0 = performance.now();
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      write(el, Math.round(from + (to - from) * e));
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    })(t0);
+  }
+  // Chalk dust where the plate meets the stack.
+  function puff(canvas, x, y, spread) {
+    if (!canvas || calm()) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, c = canvas.getContext('2d'), P = [];
+    canvas.width = w * dpr; canvas.height = h * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (var i = 0; i < 54; i++) {
+      var up = Math.random() < 0.5 ? -1 : 1, v = 30 + Math.random() * 150;
+      P.push({ x: x + (Math.random() - 0.5) * 6, y: y + up * spread * (0.55 + Math.random() * 0.5), vx: (Math.random() - 0.35) * v, vy: up * v * (0.3 + Math.random() * 0.6), r: 0.8 + Math.random() * 2.8, life: 0.45 + Math.random() * 0.55 });
+    }
+    var t0 = performance.now(), last = t0;
+    (function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000), el = (now - t0) / 1000, alive = false; last = now;
+      c.clearRect(0, 0, w, h);
+      P.forEach(function (p) {
+        if (el > p.life) return; alive = true;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; p.vx *= 0.98;
+        c.globalAlpha = 0.8 * (1 - el / p.life); c.fillStyle = '#F2F3F4'; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.2832); c.fill();
       });
-    } catch (e) { /* no audio here */ }
-    try { if (navigator.vibrate) navigator.vibrate(35); } catch (e2) { /* no vibration here */ }
+      if (alive && canvas.isConnected) requestAnimationFrame(frame); else c.clearRect(0, 0, w, h);
+    })(t0);
   }
   function chip(size, pressed, extra, attrs) {
     var z = Plan.SIZES[size];
@@ -186,52 +254,66 @@
   }
 
   // ------------------------------------------------------------------ Today
-  function barSVG(mon) {
-    var plates = [];
+  // The week's bar. o.big draws the close-up used in the reward; o.dropId is the plate that slides on.
+  function barSVG(mon, o) {
+    o = o || {};
+    var plates = [], sc = o.big ? 1.8 : 1;
     L.weekDates(mon).forEach(function (d) {
       var x = S.days[d]; if (!x) return;
       x.workouts.forEach(function (w) {
         var z = Plan.SIZES[w.size] || Plan.SIZES.s15;
-        plates.push({ cls: z.plate, w: z.w, h: z.h, id: w.id });
+        plates.push({ cls: z.plate, w: z.w * sc, h: z.h * sc, id: w.id });
       });
-      if (x.closed && x.closed.calXP === 60) plates.push({ cls: 'steel', w: 5, h: 28, id: 'c' + d });
+      if (x.closed && x.closed.calXP === 60) plates.push({ cls: 'steel', w: 5 * sc, h: 28 * sc, id: 'c' + d });
     });
-    var W = 340, H = 104, cy = 52, x0 = 60, room = W - x0 - 20, total = 0;
-    plates.forEach(function (p) { total += p.w + 2; });
+    var W = 340, H = o.big ? 190 : 104, cy = H / 2, x0 = o.big ? 66 : 60, room = W - x0 - 20, total = 0, gap = 2;
+    plates.forEach(function (p) { total += p.w + gap; });
     var k = Math.min(1, room / Math.max(1, total)), x = x0, out = '';
-    out += '<rect class="metal" x="0" y="' + (cy - 4) + '" width="46" height="8"/>';
-    out += '<rect class="metal2" x="44" y="' + (cy - 14) + '" width="13" height="28" rx="2"/>';
-    out += '<rect class="metal" x="56" y="' + (cy - 7) + '" width="' + (W - 60) + '" height="14" rx="2"/>';
-    out += '<rect class="metal2" x="' + (W - 8) + '" y="' + (cy - 8) + '" width="5" height="16" rx="1.5"/>';
+    out += '<rect class="metal" x="0" y="' + (cy - 4 * sc) + '" width="' + (x0 - 14) + '" height="' + 8 * sc + '"/>';
+    out += '<rect class="metal2" x="' + (x0 - 16) + '" y="' + (cy - 14 * sc) + '" width="13" height="' + 28 * sc + '" rx="2"/>';
+    out += '<rect class="metal" x="' + (x0 - 4) + '" y="' + (cy - 7 * sc) + '" width="' + (W - x0) + '" height="' + 14 * sc + '" rx="2"/>';
+    out += '<rect class="metal2" x="' + (W - 8) + '" y="' + (cy - 8 * sc) + '" width="5" height="' + 16 * sc + '" rx="1.5"/>';
     if (!plates.length) {
       out += '<rect class="ghost" x="' + x0 + '" y="' + (cy - 41) + '" width="17" height="82" rx="3"/>';
       out += '<text x="' + (x0 + 28) + '" y="' + (cy - 20) + '">Empty bar. Your first plate goes here.</text>';
     }
+    ui.drop = null;
     plates.forEach(function (p) {
-      var w = Math.max(3, p.w * k), isNew = p.id === ui.newPlateId ? ' new' : '';
-      out += '<rect class="plate pl-' + p.cls + isNew + '" x="' + x.toFixed(1) + '" y="' + (cy - p.h / 2) + '" width="' + w.toFixed(1) + '" height="' + p.h + '" rx="3"/>';
-      if (w > 7) out += '<rect class="shine' + isNew + '" x="' + (x + 2).toFixed(1) + '" y="' + (cy - p.h / 2 + 4) + '" width="2" height="' + (p.h - 8) + '" rx="1"/>';
-      x += w + 2 * k;
+      var w = Math.max(3, p.w * k), mark = '';
+      if (o.dropId && p.id === o.dropId) { mark = ' drop'; ui.drop = { x: x, h: p.h, W: W, H: H }; }
+      else if (!o.dropId && p.id === ui.newPlateId) mark = ' new';
+      out += '<rect class="plate pl-' + p.cls + mark + '" x="' + x.toFixed(1) + '" y="' + (cy - p.h / 2) + '" width="' + w.toFixed(1) + '" height="' + p.h + '" rx="' + (o.big ? 5 : 3) + '"/>';
+      if (w > 7) out += '<rect class="shine' + mark + '" x="' + (x + 2 * sc).toFixed(1) + '" y="' + (cy - p.h / 2 + 4 * sc) + '" width="' + 2 * sc + '" height="' + (p.h - 8 * sc) + '" rx="' + sc + '"/>';
+      x += w + gap * k;
     });
     var n = plates.length;
-    return '<svg class="bar-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="This week\'s bar: ' + (n ? plural(n, 'plate') + ' loaded' : 'empty') + '">' + out + '</svg>';
+    return '<svg class="bar-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (o.label || 'This week\'s bar') + ': ' + (n ? plural(n, 'plate') + ' loaded' : 'empty') + '"><g' + (o.dropId ? ' class="dip"' : '') + '>' + out + '</g></svg>';
   }
   function renderHero() {
     var t = today(), mon = L.mondayOf(t), li = L.levelInfo(L.totalXP(S)), wk = L.weekXP(S, mon), goal = S.profile.weeklyGoal || 1000;
     var st = L.streak(S, t), activeToday = L.isActive(S.days[t]), left = 7 - L.dow(t), p = S.profile;
     var streakNote = st > 0 && !activeToday ? 'Train or close out food today to keep it.' : (p.passes ? passWord(p.passes) + ' banked' : '');
     var wkNote = wk >= goal ? 'Bar loaded. Everything from here is extra.' : fmt(goal - wk) + ' to go, ' + (left === 1 ? 'today is the last day' : left + ' days left');
+    var on = 0, pips = '';
+    for (var i = 6; i >= 0; i--) {
+      var pd = L.addDays(t, -i), act = L.isActive(S.days[pd]);
+      if (act) on++;
+      pips += '<i class="' + (act ? 'on' : i === 0 ? 'wait' : '') + '"></i>';
+    }
+    pips = '<div class="pips" role="img" aria-label="Active on ' + on + ' of the last 7 days">' + pips + '</div>';
+    var from = ui.shownWk == null ? wk : ui.shownWk; ui.shownWk = wk;
     $('hero').innerHTML =
       '<div class="hero-top">' +
         '<div><div class="lvl-n">Level ' + li.level + '</div><div class="lvl-t">' + esc(L.rankTitle(li.level)) + '</div>' +
           '<div class="lvl-bar" role="img" aria-label="' + li.into + ' of ' + li.need + ' XP toward the next level"><i style="width:' + (100 * li.into / li.need).toFixed(1) + '%"></i></div>' +
           '<div class="lvl-s">' + fmt(li.need - li.into) + ' XP to level ' + (li.level + 1) + '</div></div>' +
-        '<div class="streak"><div class="streak-n">' + st + '</div><div class="streak-t">day streak</div>' + (streakNote ? '<div class="streak-s">' + streakNote + '</div>' : '') + '</div>' +
+        '<div class="streak"><div class="streak-n">' + st + '</div><div class="streak-t">day streak</div>' + pips + (streakNote ? '<div class="streak-s">' + streakNote + '</div>' : '') + '</div>' +
       '</div>' +
       '<div class="bar-wrap">' + barSVG(mon) + '</div>' +
-      '<div class="wk"><span class="wk-n">' + fmt(wk) + '</span> of ' + fmt(goal) + ' XP this week</div>' +
+      '<div class="wk"><span class="wk-n" id="wkN">' + fmt(wk) + '</span> of ' + fmt(goal) + ' XP this week</div>' +
       '<div class="wk-meter" role="img" aria-label="' + Math.min(100, Math.round(100 * wk / goal)) + ' percent of the weekly goal"><i style="width:' + Math.min(100, 100 * wk / goal).toFixed(1) + '%"></i></div>' +
       '<div class="sub">' + wkNote + '</div>';
+    if (from !== wk) tween($('wkN'), from, wk, 700, function (el, v) { el.textContent = fmt(v); });
   }
   function profileReady() { return !!targetsNow(); }
   function renderSetup() {
@@ -252,7 +334,7 @@
     }
     var rec = L.recommend(S, today()), T = Plan.TYPES[rec.type];
     var size = ui.pick && T.sizes.indexOf(ui.pick) >= 0 ? ui.pick : rec.size, z = Plan.SIZES[size];
-    el.innerHTML = '<div class="card next"><h2>Next up: ' + esc(T.title) + '</h2><p>' + esc(rec.why) + '</p>' +
+    el.innerHTML = '<div class="card next pl-' + z.plate + '"><h2>Next up: ' + esc(T.title) + '</h2><p>' + esc(rec.why) + '</p>' +
       '<div class="chips" role="group" aria-label="Session length">' + T.sizes.map(function (id) { return chip(id, id === size, '', 'data-act="pick" data-size="' + id + '"'); }).join('') + '</div>' +
       '<button class="btn" data-act="start" data-type="' + rec.type + '" data-size="' + size + '" data-variant="' + rec.variant + '">Start ' + z.label + ' for ' + z.xp + ' XP</button>' +
       '<button class="link" data-act="tab" data-tab="train">Pick a different session</button></div>';
@@ -270,12 +352,10 @@
     }).join('');
   }
   function renderQuests() {
-    var d = L.dayOf(S, today()), view = clone(d);
-    if (!view.t) { var t = targetsNow(); view.t = t ? { kcal: t.kcal, protein: t.protein } : null; }
-    var q = L.questsFor(view);
+    var q = questState(), t = targetsNow(), pop = ui.qPop; ui.qPop = {};
     $('quests').innerHTML = q.list.map(function (x) {
-      var text = x.id === 'protein' && view.t ? x.text + ' (' + view.t.protein + ' g)' : x.text;
-      return '<li class="q' + (x.done ? ' done' : '') + '"><span class="q-c" aria-hidden="true"></span><span class="q-t">' + esc(text) + (x.done ? ' <span class="sub">done</span>' : '') + '</span><span class="q-x">+25</span></li>';
+      var text = x.id === 'protein' && t ? x.text + ' (' + t.protein + ' g)' : x.text;
+      return '<li class="q' + (x.done ? ' done' : '') + (pop[x.id] ? ' pop' : '') + '"><span class="q-c" aria-hidden="true"></span><span class="q-t">' + esc(text) + (x.done ? ' <span class="sub">done</span>' : '') + '</span><span class="q-x">+25</span></li>';
     }).join('');
     $('questsSub').textContent = q.sweep ? 'All three done. 100 XP from quests today.' : '25 XP each. All three: another 25.';
   }
@@ -409,7 +489,7 @@
     var a = ui.active, s = activeSession(); if (!a || !s) return;
     var done = Math.min(countDone(a), s.totalSets);
     if (!done) { toast('Tick at least one set first.'); return; }
-    var t = today(), before = level(), r = L.workoutXP(a.size, done, s.totalSets, L.streak(S, t), Math.random());
+    var t = today(), mon = L.mondayOf(t), before = level(), wkBefore = L.weekXP(S, mon), r = L.workoutXP(a.size, done, s.totalSets, L.streak(S, t), Math.random());
     var mins = Math.max(1, Math.round(Plan.SIZES[a.size].mins * r.frac));
     var rec = { id: a.id, type: a.type, size: a.size, title: s.title, xp: r.total, sets: done, setsTotal: s.totalSets, mins: mins,
       kcal: L.workoutKcal(a.type, mins, weightNow()), feel: null, at: Date.now() };
@@ -420,23 +500,73 @@
     ui.active = null; persistActive(); hidePlayer();
     ui.tab = 'today'; ui.pick = null; ui.pendingPlate = rec.id;
     commit({ quiet: true });
-    clank();
-    var after = level(), z = Plan.SIZES[a.size];
-    var h = '<div class="xp-big pl-' + z.plate + '"><i class="xp-plate"></i><span>+' + r.total + ' XP</span></div><div class="lines">' +
-      '<div><span>' + PLATE_NAME[z.plate] + ', ' + done + ' of ' + s.totalSets + ' sets</span><b>' + r.base + '</b></div>' +
-      (r.streak ? '<div><span>Streak bonus, ' + r.streakPct + '%</span><b>+' + r.streak + '</b></div>' : '') +
-      (r.lucky ? '<div><span>Chalk bonus, a lucky ' + r.luckyPct + '%</span><b>+' + r.lucky + '</b></div>' : '') + '</div>';
-    if (r.frac < 0.8) h += '<p class="sub">Bonuses kick in when you finish at least 80% of the sets.</p>';
-    if (after > before) h += '<div class="lvlup">Level ' + after + '. ' + esc(L.rankTitle(after)) + '.</div>';
-    h += '<div><label id="feelL">How did that feel?</label><div class="seg" role="group" aria-labelledby="feelL">' +
-      ['easy', 'right', 'hard'].map(function (f) { return '<button data-act="feel" data-feel="' + f + '" data-id="' + rec.id + '" aria-pressed="false">' + { easy: 'Easy', right: 'About right', hard: 'Hard' }[f] + '</button>'; }).join('') +
-      '</div><p class="sub" id="feelTip" style="margin-top:8px" hidden></p></div><button class="btn" data-act="sheet-close">See it on the bar</button>';
-    openSheet(h, function () {
-      ui.newPlateId = ui.pendingPlate; ui.pendingPlate = null;
-      setTab('today'); $('main').scrollTop = 0;
-      setTimeout(function () { ui.newPlateId = null; }, 900);
-    });
+    var after = level();
+    clank(calm() ? 0 : 0.42);
+    if (after > before) chime(calm() ? 0.2 : 1.5);
+    showReward(rec, r, s, mon, wkBefore, after > before ? after : 0, ui.news);
   }
+  function showReward(rec, r, s, mon, wkBefore, newLevel, news) {
+    var z = Plan.SIZES[rec.size], goal = S.profile.weeklyGoal || 1000, wk = L.weekXP(S, mon), el = $('reward');
+    var pct = function (v) { return Math.min(100, 100 * v / goal).toFixed(1) + '%'; };
+    var h = '<div class="rw"><div class="rw-cap">' + esc(s.title) + ', ' + z.label + '</div>' +
+      '<div class="rw-stage">' + barSVG(mon, { big: true, dropId: rec.id }) + '<canvas id="rwFx" aria-hidden="true"></canvas></div>' +
+      '<div class="rw-xp" aria-label="Plus ' + r.total + ' XP"><span id="rwXp">+' + r.total + '</span><small>XP</small></div>' +
+      '<div class="lines late" style="--d:1s"><div><span>' + PLATE_NAME[z.plate] + ', ' + rec.sets + ' of ' + rec.setsTotal + ' sets</span><b>' + r.base + '</b></div>' +
+      (r.streak ? '<div><span>Streak bonus, ' + r.streakPct + '%</span><b>+' + r.streak + '</b></div>' : '') +
+      (r.lucky ? '<div><span>Chalk bonus, a lucky ' + r.luckyPct + '%</span><b>+' + r.lucky + '</b></div>' : '') +
+      (r.frac < 0.8 ? '<div><span class="sub">Bonuses kick in at 80% of the sets.</span><b></b></div>' : '') + questLines(news) + '</div>';
+    if (newLevel) h += '<div class="rw-lvl late" style="--d:1.5s">Level ' + newLevel + '. ' + esc(L.rankTitle(newLevel)) + '.</div>';
+    h += '<div class="late" style="--d:1.2s;display:flex;flex-direction:column;gap:8px"><div class="wk"><span class="wk-n">' + fmt(wk) + '</span> of ' + fmt(goal) + ' XP this week' + (wk >= goal && wkBefore < goal ? '. Bar loaded.' : '') + '</div>' +
+      '<div class="wk-meter"><i id="rwMeter" style="width:' + pct(wkBefore) + '"></i></div></div>' +
+      '<div class="late" style="--d:1.4s"><label id="feelL">How did that feel?</label><div class="seg" role="group" aria-labelledby="feelL">' +
+      ['easy', 'right', 'hard'].map(function (f) { return '<button data-act="feel" data-feel="' + f + '" data-id="' + rec.id + '" aria-pressed="false">' + { easy: 'Easy', right: 'About right', hard: 'Hard' }[f] + '</button>'; }).join('') +
+      '</div><p class="sub" id="feelTip" style="margin-top:8px" hidden></p></div>' +
+      '<button class="btn late" style="--d:1.6s" data-act="reward-close">Done</button></div>';
+    el.innerHTML = h; el.hidden = false; el.scrollTop = 0;
+    var drop = ui.drop, hit = calm() ? 0 : 430;
+    if (!calm()) $('rwXp').textContent = '+0';
+    setTimeout(function () {
+      if (el.hidden) return;
+      tween($('rwXp'), 0, r.total, 750, function (node, v) { node.textContent = '+' + v; });
+      var cv = $('rwFx'), svg = el.querySelector('.bar-svg');
+      if (drop && cv && svg) { var k = svg.clientWidth / drop.W; puff(cv, drop.x * k, 30 + drop.H * k / 2, drop.h * k / 2); }
+    }, hit);
+    setTimeout(function () { var m = $('rwMeter'); if (m) m.style.width = pct(wk); }, calm() ? 0 : 1250);
+  }
+  function closeReward() {
+    var el = $('reward'); if (el.hidden) return;
+    el.hidden = true; el.innerHTML = '';
+    ui.newPlateId = ui.pendingPlate; ui.pendingPlate = null;
+    setTab('today'); $('main').scrollTop = 0;
+    setTimeout(function () { ui.newPlateId = null; }, 900);
+  }
+
+  // ------------------------------------------------------------------ Monday recap
+  function hadXP(mon) { return L.weekDates(mon).some(function (d) { return S.days[d] && L.dayXP(S.days[d]).total > 0; }); }
+  function maybeRecap() {
+    var mon = L.mondayOf(today()), last = L.addDays(mon, -7), p = S.profile;
+    if (p.recapSeen === mon || !hasData()) return;
+    p.recapSeen = mon; saveMirror();
+    if (hadXP(last) && $('sheet').hidden && $('reward').hidden) showRecap(last);
+  }
+  function showRecap(mon) {
+    var w = L.weekSummary(S, mon), pct = Math.round(100 * w.xp / w.goal), rec = L.recommend(S, today());
+    var head = w.hit ? 'Last week: bar loaded' : 'Last week: ' + pct + '% of the bar';
+    var vs = w.prevXP > 0 ? (w.xp >= w.prevXP ? 'Up ' + fmt(w.xp - w.prevXP) : 'Down ' + fmt(w.prevXP - w.xp)) + ' XP on the week before' : 'Your first week on record';
+    var types = Plan.TYPE_ORDER.filter(function (k) { return w.byType[k]; }).map(function (k) { return w.byType[k] + ' ' + Plan.TYPES[k].title.toLowerCase(); }).join(', ');
+    var h = '<h2>' + head + '</h2><p class="sub">Week of ' + niceDate(mon) + '</p>' +
+      '<div class="stage recap-bar">' + barSVG(mon, { label: 'Last week\'s bar' }) + '</div>' +
+      '<div class="recap-stats">' + [[fmt(w.xp), 'XP'], [w.sessions, w.sessions === 1 ? 'session' : 'sessions'], [fmt(w.mins), 'minutes'], [w.active + ' of 7', 'days active']].map(function (x) { return '<div class="stat"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>' +
+      '<div class="lines"><div><span>Weekly goal</span><b>' + fmt(w.xp) + ' of ' + fmt(w.goal) + '</b></div>' +
+      (types ? '<div><span>Sessions</span><b style="white-space:normal;text-align:right">' + esc(types) + '</b></div>' : '') +
+      (w.closed ? '<div><span>Days in your calorie range</span><b>' + w.inRange + ' of ' + w.closed + ' logged</b></div><div><span>Protein target hit</span><b>' + plural(w.protein, 'day') + '</b></div>' : '<div><span>Food log</span><b>Not used</b></div>') +
+      (w.best ? '<div><span>Best day</span><b>' + WD[L.dow(w.best.date)] + ', ' + fmt(w.best.xp) + ' XP</b></div>' : '') +
+      '<div><span>Trend</span><b>' + vs + '</b></div></div>' +
+      '<p>' + (w.hit ? 'A rest-day pass was banked for hitting the goal. ' : '') + 'This week starts with ' + esc(Plan.TYPES[rec.type].title.toLowerCase()) + '.</p>' +
+      '<button class="btn" data-act="sheet-close">Start this week</button>';
+    openSheet(h);
+  }
+
   function setFeel(id, feel, btn) {
     var t = today(), d = S.days[t]; if (!d) return;
     var w = d.workouts.filter(function (x) { return x.id === id; })[0]; if (!w) return;
@@ -533,7 +663,7 @@
     var after = level(), words = { 'in': 'Inside your range.', 'near-over': 'A little over your range.', 'near-under': 'A little under your range.', over: 'Over your range today.', under: 'Well under your range.', none: '' }[c.band];
     var h = '<div class="xp-big"><span>+' + (c.calXP + c.proXP) + ' XP</span></div><div class="lines">' +
       '<div><span>' + fmt(c.kcal) + ' kcal. ' + words + '</span><b>' + c.calXP + '</b></div>' +
-      '<div><span>' + fmt(c.protein) + ' g protein' + (d.t ? ' of ' + d.t.protein : '') + '</span><b>' + c.proXP + '</b></div></div>';
+      '<div><span>' + fmt(c.protein) + ' g protein' + (d.t ? ' of ' + d.t.protein : '') + '</span><b>' + c.proXP + '</b></div>' + questLines(ui.news) + '</div>';
     if (c.band === 'in') h += '<p>A steel change plate goes on this week\'s bar.</p>';
     if (c.band === 'over') h += '<p class="sub">One day over does not undo a week. Logging it honestly is the habit that matters, and it kept your streak.</p>';
     if (c.band === 'under') h += '<p class="sub">If a meal is missing, reopen and add it. If that was the whole day, eat closer to the range tomorrow: too little food costs muscle and energy.</p>';
@@ -650,7 +780,8 @@
     $('weightCard').innerHTML = w;
 
     var wc = weeksChart();
-    $('weeksCard').innerHTML = '<h2>XP by week</h2>' + wc.svg + '<details class="plain"><summary>Weeks as a table</summary><table><thead><tr><th>Week of</th><th>XP</th></tr></thead><tbody>' +
+    var lastMon = L.addDays(L.mondayOf(t), -7);
+    $('weeksCard').innerHTML = '<h2>XP by week</h2>' + wc.svg + (hadXP(lastMon) ? '<button class="link" data-act="recap">See last week\'s recap</button>' : '') + '<details class="plain"><summary>Weeks as a table</summary><table><thead><tr><th>Week of</th><th>XP</th></tr></thead><tbody>' +
       wc.weeks.slice().reverse().map(function (x) { return '<tr><td>' + niceDate(x.m) + '</td><td>' + fmt(x.xp) + '</td></tr>'; }).join('') + '</tbody></table></details>';
 
     $('statsCard').innerHTML = '<h2>Totals</h2><div class="stats">' +
@@ -806,6 +937,8 @@
       closeSheet(); saveMirror(); ui.lastLevel = level(); render(); toast('Backup restored.');
     },
     'install-dismiss': function () { lsSet(LSK.hint, 1); renderInstall(); },
+    'reward-close': function () { closeReward(); },
+    recap: function () { showRecap(L.addDays(L.mondayOf(today()), -7)); },
     'lock-device': function () { if (window.LTBLock) window.LTBLock.lockDevice(); },
     'lock-copy': function () {
       var box = $('lockCode'), done = function () { toast('Lock code copied.'); };
@@ -839,7 +972,7 @@
       else if (el.dataset && el.dataset.w && ui.active) { ui.active.w[el.dataset.w] = el.value; persistActive(); }
       else if (el.closest && el.closest('#setupForm')) previewSetup();
     });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+    document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (!$('sheet').hidden) closeSheet(); else if (!$('reward').hidden) closeReward(); });
     var overChart = function (ev) { if (ev.target.closest && ev.target.closest('#wChart')) chartHover(ev); else chartLeave(); };
     document.addEventListener('pointermove', overChart);
     document.addEventListener('pointerdown', overChart);

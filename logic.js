@@ -231,6 +231,23 @@
     s.lost = state.profile.startWeight && cw ? Math.round((state.profile.startWeight - cw) * 10) / 10 : 0;
     return s;
   }
+  // One week in numbers, for the Monday recap.
+  function weekSummary(state, mon) {
+    var s = { mon: mon, xp: 0, goal: state.profile.weeklyGoal || 1000, sessions: 0, mins: 0, sets: 0, byType: {},
+      closed: 0, inRange: 0, protein: 0, active: 0, best: null };
+    weekDates(mon).forEach(function (d) {
+      var x = state.days[d]; if (!x) return;
+      var xp = dayXP(x).total;
+      s.xp += xp;
+      if (isActive(x)) s.active++;
+      if (xp > 0 && (!s.best || xp > s.best.xp)) s.best = { date: d, xp: xp };
+      (x.workouts || []).forEach(function (w) { s.sessions++; s.mins += +w.mins || 0; s.sets += +w.sets || 0; s.byType[w.type] = (s.byType[w.type] || 0) + 1; });
+      if (x.closed) { s.closed++; if (x.closed.calXP === 60) s.inRange++; if (x.closed.proXP === 40) s.protein++; }
+    });
+    s.hit = s.xp >= s.goal;
+    s.prevXP = weekXP(state, addDays(mon, -7));
+    return s;
+  }
   var BADGES = [
     { id: 'first', name: 'First plate', how: 'Finish a workout', ok: function (s) { return s.workouts >= 1; } },
     { id: 'five', name: 'Five on the bar', how: 'Finish 5 workouts', ok: function (s) { return s.workouts >= 5; } },
@@ -257,6 +274,6 @@
     targets: targets, currentWeight: currentWeight, dayTotals: dayTotals, closeScore: closeScore,
     questsFor: questsFor, dayXP: dayXP, totalXP: totalXP, weekXP: weekXP, workoutXP: workoutXP, workoutKcal: workoutKcal,
     isActive: isActive, streak: streak, bestStreak: bestStreak, passGap: passGap, recommend: recommend,
-    projection: projection, stats: stats, badges: badges
+    projection: projection, stats: stats, badges: badges, weekSummary: weekSummary
   };
 })(typeof window !== 'undefined' ? window : globalThis);
