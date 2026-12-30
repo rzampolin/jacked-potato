@@ -1,4 +1,4 @@
-# Load the Bar
+# Jacked Potato
 
 A training game that runs as a web app on your phone. Finish a gym, mobility or cardio session and a coloured plate goes on this week's barbell. Sessions, food logging, streaks and daily quests all feed one XP total and one level.
 

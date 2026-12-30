@@ -1,4 +1,4 @@
-/* Load the Bar: site lock and app loader.
+/* Jacked Potato: site lock and app loader.
    This is a lock screen, not strong security. The code is public, so anyone technical could run their own copy.
    What it does: your hosted copy will not open on a device until the passphrase has been entered there once. */
 (function () {

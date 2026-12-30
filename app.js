@@ -1,4 +1,4 @@
-/* Load the Bar: state, saving, screens. Needs plan.js and logic.js.
+/* Jacked Potato: state, saving, screens. Needs plan.js and logic.js.
    Everything is stored on this device (localStorage). Backups are plain JSON files. */
 (function () {
   'use strict';
@@ -136,9 +136,9 @@
     var el = $('sync'); if (!el) return;
     el.textContent = saveFailed ? 'Could not save. Storage is full or blocked.' : 'Saved on this phone';
   }
-  function backupData() { return { app: 'load-the-bar', v: 1, exportedAt: new Date().toISOString(), profile: S.profile, days: S.days }; }
+  function backupData() { return { app: 'jacked-potato', v: 1, exportedAt: new Date().toISOString(), profile: S.profile, days: S.days }; }
   function saveBackup() {
-    var name = 'load-the-bar-backup-' + today() + '.json', text = JSON.stringify(backupData());
+    var name = 'jacked-potato-backup-' + today() + '.json', text = JSON.stringify(backupData());
     var done = function () { lsSet(LSK.backupAt, Date.now()); render(); toast('Backup saved.'); };
     var download = function () {
       var a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -148,7 +148,7 @@
     try {
       var file = new File([text], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'Load the Bar backup' }).then(done, function (e) { if (!e || e.name !== 'AbortError') download(); });
+        navigator.share({ files: [file], title: 'Jacked Potato backup' }).then(done, function (e) { if (!e || e.name !== 'AbortError') download(); });
         return;
       }
     } catch (e) { /* no share sheet here */ }
@@ -161,7 +161,7 @@
     r.onload = function () {
       var d = null;
       try { d = JSON.parse(String(r.result)); } catch (e) { d = null; }
-      if (!d || d.app !== 'load-the-bar' || typeof d.profile !== 'object' || !d.profile || typeof d.days !== 'object' || !d.days) { toast('That is not a Load the Bar backup.'); return; }
+      if (!d || (d.app !== 'jacked-potato' && d.app !== 'load-the-bar') || typeof d.profile !== 'object' || !d.profile || typeof d.days !== 'object' || !d.days) { toast('That is not a Jacked Potato backup.'); return; }
       pendingRestore = d;
       var n = Object.keys(d.days).length, when = d.exportedAt ? niceDate(L.dstr(new Date(d.exportedAt))) : 'an unknown date';
       openSheet('<h2>Restore this backup?</h2><p>It was saved on ' + esc(when) + ' and holds ' + plural(n, 'day') + ' of logs. Everything on this phone now is replaced by it.</p>' +
@@ -508,7 +508,7 @@
   function showReward(rec, r, s, mon, wkBefore, newLevel, news) {
     var z = Plan.SIZES[rec.size], goal = S.profile.weeklyGoal || 1000, wk = L.weekXP(S, mon), el = $('reward');
     var pct = function (v) { return Math.min(100, 100 * v / goal).toFixed(1) + '%'; };
-    var h = '<div class="rw"><div class="rw-cap">' + esc(s.title) + ', ' + z.label + '</div>' +
+    var h = '<div class="rw"><div class="rw-cap"><span>' + esc(s.title) + ', ' + z.label + '</span><svg class="spud" aria-hidden="true"><use href="#spud"/></svg></div>' +
       '<div class="rw-stage">' + barSVG(mon, { big: true, dropId: rec.id }) + '<canvas id="rwFx" aria-hidden="true"></canvas></div>' +
       '<div class="rw-xp" aria-label="Plus ' + r.total + ' XP"><span id="rwXp">+' + r.total + '</span><small>XP</small></div>' +
       '<div class="lines late" style="--d:1s"><div><span>' + PLATE_NAME[z.plate] + ', ' + rec.sets + ' of ' + rec.setsTotal + ' sets</span><b>' + r.base + '</b></div>' +

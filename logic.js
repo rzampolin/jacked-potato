@@ -1,4 +1,4 @@
-/* Load the Bar: scoring, calories, streaks and projections.
+/* Jacked Potato: scoring, calories, streaks and projections.
    Pure functions over { profile, days }. No DOM, no storage. */
 (function (root) {
   'use strict';
@@ -26,8 +26,8 @@
     while (rem >= levelNeed(lvl)) { rem -= levelNeed(lvl); lvl++; }
     return { level: lvl, into: rem, need: levelNeed(lvl) };
   }
-  var RANKS = [[1, 'Empty bar'], [2, 'Collars on'], [3, 'Change plates'], [5, 'Dimes'], [7, 'Quarters'], [10, 'One plate'],
-    [13, 'Plate and a quarter'], [16, 'Two plates'], [20, 'Two plates and change'], [25, 'Three plates'], [32, 'Four plates'], [40, 'Five plates']];
+  var RANKS = [[1, 'Raw spud'], [2, 'Scrubbed'], [3, 'Peeled'], [5, 'Parboiled'], [7, 'Baked'], [10, 'Twice baked'],
+    [13, 'Loaded'], [16, 'Fully loaded'], [20, 'Spud stud'], [25, 'Tater titan'], [32, 'Ex-couch potato'], [40, 'Jacked potato']];
   function rankTitle(level) { var t = RANKS[0][1]; RANKS.forEach(function (r) { if (level >= r[0]) t = r[1]; }); return t; }
 
   // ---------- calories
@@ -263,8 +263,8 @@
     { id: 'd5', name: 'Down 5', how: 'Lose 5 lb from your start', ok: function (s) { return s.lost >= 5; } },
     { id: 'd10', name: 'Down 10', how: 'Lose 10 lb from your start', ok: function (s) { return s.lost >= 10; } },
     { id: 'd20', name: 'Down 20', how: 'Lose 20 lb from your start', ok: function (s) { return s.lost >= 20; } },
-    { id: 'l5', name: 'Dimes', how: 'Reach level 5', ok: function (s) { return s.level >= 5; } },
-    { id: 'l10', name: 'One plate', how: 'Reach level 10', ok: function (s) { return s.level >= 10; } }
+    { id: 'l5', name: 'Parboiled', how: 'Reach level 5', ok: function (s) { return s.level >= 5; } },
+    { id: 'l10', name: 'Twice baked', how: 'Reach level 10', ok: function (s) { return s.level >= 10; } }
   ];
   function badges(s) { return BADGES.map(function (b) { return { id: b.id, name: b.name, how: b.how, earned: !!b.ok(s) }; }); }
 

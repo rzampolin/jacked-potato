@@ -1,4 +1,4 @@
-/* Load the Bar: the training plan.
+/* Jacked Potato: the training plan.
    Pure data and one builder. No DOM. Loaded before logic.js and app.js. */
 (function (root) {
   'use strict';

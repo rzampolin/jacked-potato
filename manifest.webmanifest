@@ -1,6 +1,6 @@
 {
-  "name": "Load the Bar",
-  "short_name": "Load the Bar",
+  "name": "Jacked Potato",
+  "short_name": "Jacked Potato",
   "description": "A training game: finish sessions to load plates on a weekly barbell, earn XP and streaks, and log food against a calorie range.",
   "start_url": "./",
   "scope": "./",

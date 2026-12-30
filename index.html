@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Load the Bar</title>
+<title>Jacked Potato</title>
 <meta name="description" content="A training game for the gym: finish sessions to load plates on a weekly barbell, earn XP and streaks, and log food against a calorie range. Everything stays on your phone.">
 <meta name="theme-color" content="#ECEEF0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Load the Bar">
+<meta name="apple-mobile-web-app-title" content="Jacked Potato">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -66,12 +66,32 @@ label{font-size:14px;font-weight:600;color:var(--ink2);display:block;margin-bott
 
 <style>
 .top{display:flex;align-items:center;gap:10px;flex:none;box-sizing:content-box;height:36px;padding:env(safe-area-inset-top,0) 16px 0;border-bottom:1px solid var(--line);background:var(--bg)}
-.brand{font:800 19px/1 var(--font-d);letter-spacing:.03em}
+.brand{font:800 19px/1 var(--font-d);letter-spacing:.03em;display:inline-flex;align-items:center;gap:6px}
+.brand .spud{width:26px;height:26px}
+.spud{display:block;flex:none}
 .sync{font-size:12px;color:var(--ink2);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .view{max-width:520px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:18px}
 </style>
-<header class="top" id="top"><span class="brand">Load the Bar</span><span class="sync" id="sync" aria-live="polite"></span></header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="spud" viewBox="0 0 120 120">
+  <rect x="6" y="19" width="108" height="5" rx="2.5" fill="#B9BFC6"/>
+  <rect x="9" y="4" width="9" height="35" rx="3" fill="#4285F0"/><rect x="20" y="9" width="7" height="25" rx="3" fill="#EDBB18"/>
+  <rect x="102" y="4" width="9" height="35" rx="3" fill="#4285F0"/><rect x="93" y="9" width="7" height="25" rx="3" fill="#EDBB18"/>
+  <path d="M34 64C27 50 29 35 36 23M86 62c7-14 5-28-2-39" fill="none" stroke="#B98F52" stroke-width="8" stroke-linecap="round"/>
+  <path d="M48 103v9h-8M72 103v9h8" fill="none" stroke="#B98F52" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M60 34c20-2 36 14 35 38-1 24-17 37-37 36-20-1-33-15-32-37 1-22 15-36 34-37z" fill="#D6B074"/>
+  <path d="M28 80c6 17 19 26 33 26 16 0 29-10 33-26-7 13-19 20-33 20-15 0-27-8-33-20z" fill="#B98F52" opacity=".6"/>
+  <ellipse cx="40" cy="91" rx="3" ry="2" fill="#A47C42"/><ellipse cx="83" cy="88" rx="2.5" ry="1.8" fill="#A47C42"/><ellipse cx="66" cy="42" rx="2.2" ry="1.6" fill="#A47C42"/>
+  <circle cx="36" cy="22" r="6" fill="#D6B074"/><circle cx="84" cy="22" r="6" fill="#D6B074"/>
+  <path d="M30 57c14-9 46-11 62-3" fill="none" stroke="#E5484D" stroke-width="7" stroke-linecap="round"/>
+  <path d="M91 53l10-6M92 56l9 4" fill="none" stroke="#E5484D" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="40" cy="80" rx="5" ry="3" fill="#E5484D" opacity=".3"/><ellipse cx="80" cy="79" rx="5" ry="3" fill="#E5484D" opacity=".3"/>
+  <circle cx="49" cy="71" r="4.4" fill="#1B1B1B"/><circle cx="71" cy="70" r="4.4" fill="#1B1B1B"/>
+  <circle cx="50.5" cy="69.5" r="1.4" fill="#fff"/><circle cx="72.5" cy="68.5" r="1.4" fill="#fff"/>
+  <path d="M42 64l10 2.5M78 63l-10 3" fill="none" stroke="#1B1B1B" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M51 83q9 8 18-1" fill="none" stroke="#1B1B1B" stroke-width="2.8" stroke-linecap="round"/>
+</symbol></svg>
+<header class="top" id="top"><span class="brand"><svg class="spud" aria-hidden="true"><use href="#spud"/></svg>Jacked Potato</span><span class="sync" id="sync" aria-live="polite"></span></header>
 
 <main id="main">
 
@@ -278,7 +298,7 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
     </div>
     <form id="lockMakeForm" class="form" novalidate hidden>
       <p>Right now anyone with the link can open this site. They would get an empty app and never see your logs. To keep the site to yourself, pick a passphrase and make a lock code.</p>
-      <input type="text" autocomplete="username" value="Load the Bar" readonly hidden>
+      <input type="text" autocomplete="username" value="Jacked Potato" readonly hidden>
       <div><label for="lockNew">Passphrase, 10 characters or more</label><input id="lockNew" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div><label for="lockNew2">Type it again</label><input id="lockNew2" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <p class="err" id="lockMakeErr" role="alert" hidden></p>
@@ -373,7 +393,8 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 <style>
 #reward{position:fixed;inset:0;z-index:35;overflow-y:auto;display:flex;justify-content:center}
 .rw{width:100%;max-width:520px;min-height:100%;padding:calc(30px + env(safe-area-inset-top,0)) 20px calc(24px + env(safe-area-inset-bottom,0));display:flex;flex-direction:column;gap:16px}
-.rw-cap{font-weight:600;color:var(--stage-ink2)}
+.rw-cap{font-weight:600;color:var(--stage-ink2);display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:64px}
+.rw-cap .spud{width:64px;height:64px;animation:pop .6s cubic-bezier(.3,1.7,.5,1) .5s both}
 .rw-stage{position:relative;margin:4px -10px 0}
 .rw-stage canvas{position:absolute;inset:-30px 0;width:100%;height:calc(100% + 60px);pointer-events:none}
 .rw-xp{font:900 104px/.85 var(--font-d);letter-spacing:.005em}
@@ -408,9 +429,10 @@ td:last-child,th:last-child{text-align:right;padding-right:0}
 </style>
 <div id="lock" hidden>
   <form id="lockForm" class="lock-in">
-    <div class="brand">Load the Bar</div>
+    <svg class="spud" style="width:120px;height:120px" aria-hidden="true"><use href="#spud"/></svg>
+    <div class="brand">Jacked Potato</div>
     <p>This copy is private. Enter the passphrase to open it.</p>
-    <input type="text" autocomplete="username" value="Load the Bar" readonly hidden>
+    <input type="text" autocomplete="username" value="Jacked Potato" readonly hidden>
     <div><label for="lockPass">Passphrase</label><input id="lockPass" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
     <p class="err" id="lockMsg" role="alert" hidden></p>
     <button class="btn" id="lockBtn" type="submit">Unlock</button>
