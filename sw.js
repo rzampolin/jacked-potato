@@ -1,6 +1,6 @@
 /* Jacked Potato: offline support. Serves the saved copy at once and refreshes it in the background,
    so a new version shows up the second time you open the app after an update. */
-const CACHE = 'ltb-shell-v5';
+const CACHE = 'ltb-shell-v6';
 const SHELL = ['./', 'index.html', 'lock-config.js', 'lock.js', 'plan.js', 'logic.js', 'spud.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

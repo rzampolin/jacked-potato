@@ -114,7 +114,7 @@
     } else h += '<p>Final form. You became the logo.</p>';
     h += '<div class="forms">' + R.map(function (r, i) {
       var got = i <= cur;
-      return '<div class="form' + (i === cur ? ' cur' : '') + (got ? '' : ' lock') + '">' + spud(i, { cls: got ? '' : 'locked', gear: i === cur ? g : null }) +
+      return '<div class="pform' + (i === cur ? ' cur' : '') + (got ? '' : ' lock') + '">' + spud(i, { cls: got ? '' : 'locked', gear: i === cur ? g : null }) +
         '<b>' + esc(r[1]) + '</b><span>' + (i === cur ? 'You are here' : got ? 'Level ' + r[0] : 'Level ' + r[0]) + '</span></div>';
     }).join('') + '</div>';
     h += '<h3>Gear</h3><div class="badges">' + L.gear(st).map(function (x) {
@@ -455,11 +455,138 @@
     var counts = {}, mon = L.mondayOf(today());
     L.weekDates(mon).forEach(function (d) { var x = S.days[d]; if (x) x.workouts.forEach(function (w) { counts[w.type] = (counts[w.type] || 0) + 1; }); });
     var variant = L.diffDays('2026-01-05', today());
-    $('trainList').innerHTML = Plan.TYPE_ORDER.map(function (type) {
+    $('trainList').innerHTML = '<div class="card act-card"><div><h2 style="font-size:26px">Did something else?</h2></div><p>Log a walk, ride, swim, class or game. It earns a plate for its minutes and counts toward your streak.</p>' +
+      '<button class="btn ghost" data-act="act-log">Log an activity</button></div>' + Plan.TYPE_ORDER.map(function (type) {
       var T = Plan.TYPES[type], n = counts[type] || 0;
       return '<div class="card t-card"><div><h2>' + esc(T.title) + '</h2><div class="t-meta">' + (n ? plural(n, 'session') + ' this week' : 'Not yet this week') + '</div></div><p>' + esc(T.blurb) + '</p>' +
         '<div class="chips">' + T.sizes.map(function (id) { return chip(id, null, '+' + Plan.SIZES[id].xp, 'data-act="start" data-type="' + type + '" data-size="' + id + '" data-variant="' + variant + '" aria-label="Start ' + T.title + ', ' + Plan.SIZES[id].label + ', ' + Plan.SIZES[id].xp + ' XP"'); }).join('') + '</div></div>';
     }).join('');
+  }
+
+  // ------------------------------------------------------------------ Activities you log yourself
+  var EFFORT = ['Easy', 'Steady', 'Hard'];
+  function actTitle(v) { var d = L.actDef(v.act); return d.kind === 'walk' ? (v.incline > 0 ? 'Incline walk' : 'Walk') : d.named ? (v.name || 'Activity') : d.name; }
+  function actDetail(x) {
+    if (x.mph != null) return x.mph + ' mph' + (x.incline > 0 ? ' at ' + x.incline + '%' : '');
+    return x.effort != null ? EFFORT[x.effort].toLowerCase() + ' effort' : '';
+  }
+  function activitySheet() {
+    var last = S.profile.lastAct || {}, id = S.profile.lastActId && L.actDef(S.profile.lastActId) ? S.profile.lastActId : 'walk';
+    openSheet('<h2>Log an activity</h2><p class="sub">For anything outside the built-in sessions. Enter it after you finish.</p><form class="form" id="actForm" novalidate>' +
+      '<div><label for="acKind">Activity</label><select id="acKind">' + L.acts.map(function (a) { return '<option value="' + a.id + '"' + (a.id === id ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div id="acNameF"><label for="acName">What was it?</label><input id="acName" type="text" maxlength="40" autocomplete="off"></div>' +
+      '<div><label for="acMins">Minutes</label><input id="acMins" type="number" inputmode="numeric" min="5" max="300" step="1"></div>' +
+      '<div class="row2" id="acWalkF"><div><label for="acMph">Speed, mph</label><input id="acMph" type="number" inputmode="decimal" min="0.5" max="12" step="0.1"></div><div><label for="acInc">Incline, %</label><input id="acInc" type="number" inputmode="decimal" min="0" max="40" step="0.5"></div></div>' +
+      '<div id="acEffF"><label id="acEffL">Effort</label><div class="seg" role="group" aria-labelledby="acEffL">' + EFFORT.map(function (e, i) { return '<button type="button" data-act="act-eff" data-v="' + i + '" aria-pressed="false">' + e + '</button>'; }).join('') + '</div>' +
+      '<p class="sub" style="margin-top:6px">Steady means you could talk in full sentences but would rather not.</p></div>' +
+      '<p id="acPreview" class="sub" role="status"></p><p id="acErr" class="err" role="alert" hidden></p>' +
+      '<div class="row-btn"><button class="btn" type="submit">Log it</button><button class="btn ghost" type="button" data-act="sheet-close">Cancel</button></div></form>');
+    fillActivity(last[id]);
+  }
+  // Put the numbers from the last time this activity was logged into the form.
+  function fillActivity(prev) {
+    var f = $('actForm'); if (!f) return;
+    var d = L.actDef($('acKind').value), walk = d.kind === 'walk';
+    prev = prev || (S.profile.lastAct || {})[d.id] || {};
+    $('acWalkF').hidden = !walk; $('acEffF').hidden = walk; $('acNameF').hidden = !d.named;
+    $('acMins').value = prev.mins || ''; $('acMph').value = prev.mph != null ? prev.mph : ''; $('acInc').value = prev.incline != null ? prev.incline : ''; $('acName').value = prev.name || '';
+    f.dataset.eff = prev.effort != null ? prev.effort : 1;
+    Array.prototype.forEach.call(f.querySelectorAll('[data-act="act-eff"]'), function (b) { b.setAttribute('aria-pressed', b.dataset.v === String(f.dataset.eff) ? 'true' : 'false'); });
+    previewActivity();
+  }
+  function readActivity() {
+    var f = $('actForm'), n = function (id) { var x = parseFloat($(id).value); return isNaN(x) ? null : x; }, d = L.actDef($('acKind').value);
+    var v = { act: d.id, mins: n('acMins') == null ? null : Math.round(n('acMins')) };
+    if (d.kind === 'walk') { v.mph = n('acMph'); v.incline = n('acInc') == null ? 0 : n('acInc'); } else v.effort = +f.dataset.eff;
+    if (d.named) v.name = $('acName').value.trim().slice(0, 40);
+    return v;
+  }
+  function checkActivity(v) {
+    var d = L.actDef(v.act);
+    if (d.named && !v.name) return 'Give it a name.';
+    if (!(v.mins >= 5 && v.mins <= 300)) return 'Enter the minutes, from 5 to 300.';
+    if (d.kind === 'walk' && !(v.mph >= 0.5 && v.mph <= 12)) return 'Enter the speed in mph, from 0.5 to 12.';
+    if (d.kind === 'walk' && !(v.incline >= 0 && v.incline <= 40)) return 'Enter the incline as a percent, from 0 to 40.';
+    return '';
+  }
+  function previewActivity() {
+    var el = $('acPreview'); if (!el) return;
+    var v = readActivity();
+    $('acErr').hidden = true;
+    if (checkActivity(v)) { el.textContent = L.actDef(v.act).kind === 'walk' ? 'Fill in minutes and speed to see what it is worth.' : 'Fill in the minutes to see what it is worth.'; return; }
+    var c = L.activityCalc(v, weightNow()), z = Plan.SIZES[c.size];
+    el.textContent = PLATE_NAME[z.plate] + ', ' + z.xp + ' XP before bonuses. About ' + fmt(c.kcal) + ' kcal' +
+      (c.dist != null ? ', ' + c.dist + ' miles' + (c.climb > 0 ? ' and ' + fmt(c.climb) + ' ft of climb' : '') : '') + '.' +
+      (c.climb > 0 ? ' Holding the rails makes it easier than these numbers say.' : '') + (weightNow() ? '' : ' Calories assume 200 lb until you log your weight.');
+  }
+  function saveActivity() {
+    var v = readActivity(), err = checkActivity(v);
+    $('acErr').hidden = !err; $('acErr').textContent = err;
+    if (err) return;
+    var d = L.actDef(v.act), c = L.activityCalc(v, weightNow());
+    var t = today(), mon = L.mondayOf(t), before = level(), wkBefore = L.weekXP(S, mon), r = L.workoutXP(c.size, 1, 1, L.streak(S, t), Math.random());
+    var past = L.activityIndex(S)[v.act] || [];
+    var rec = { id: newId(), type: d.type, size: c.size, title: actTitle(v), xp: r.total, sets: 0, setsTotal: 0, mins: v.mins, kcal: c.kcal, feel: null, at: Date.now(), act: v.act };
+    if (d.kind === 'walk') { rec.mph = v.mph; rec.incline = v.incline; rec.dist = c.dist; rec.climb = c.climb; } else rec.effort = v.effort;
+    r.notes = [];
+    if (c.dist != null) r.notes.push(c.dist + ' miles' + (c.climb > 0 ? ', ' + fmt(c.climb) + ' ft climbed' : ''));
+    r.notes.push('About ' + fmt(c.kcal) + ' kcal');
+    if (past.length) {
+      if (c.climb > 0 && c.climb > Math.max.apply(null, past.map(function (x) { return x.climb || 0; }))) r.notes.push('Your biggest climb yet');
+      else if (v.mins > Math.max.apply(null, past.map(function (x) { return x.mins; }))) r.notes.push('Your longest one yet');
+    }
+    markDay(t).workouts.push(rec);
+    var la = S.profile.lastAct || (S.profile.lastAct = {});
+    la[v.act] = { mins: v.mins, mph: v.mph, incline: v.incline, effort: v.effort, name: v.name };
+    S.profile.lastActId = v.act; markProfile();
+    closeSheet();
+    ui.tab = 'today'; ui.pick = null; ui.pendingPlate = rec.id;
+    commit({ quiet: true });
+    var after = level();
+    clank(calm() ? 0 : 0.42);
+    if (after > before) chime(calm() ? 0.2 : 1.5);
+    showReward(rec, r, { title: rec.title }, mon, wkBefore, after > before ? after : 0, ui.news, before);
+  }
+  function activityCard() {
+    var idx = L.activityIndex(S), ids = Object.keys(idx);
+    if (!ids.length) return '';
+    var mon = L.mondayOf(today()), wkMins = 0, climb = 0;
+    ids.forEach(function (id) { idx[id].forEach(function (x) { climb += x.climb || 0; if (x.date >= mon) wkMins += x.mins; }); });
+    ids.sort(function (a, b) { var x = idx[a][idx[a].length - 1], y = idx[b][idx[b].length - 1]; return x.date < y.date ? 1 : x.date > y.date ? -1 : y.at - x.at; });
+    return '<div class="card"><h2>Cardio and other activity</h2><p class="sub">' + fmt(wkMins) + ' min this week' +
+      (climb > 0 ? '. ' + fmt(climb) + ' ft climbed in total, ' + (climb / 1454 >= 1 ? (climb / 1454).toFixed(1) + ' Empire State Buildings' : Math.round(100 * climb / 1454) + '% of the Empire State Building') : '') + '.</p>' +
+      '<div class="lift-list">' + ids.map(function (id) {
+        var ss = idx[id], last = ss[ss.length - 1], d = L.actDef(id);
+        return '<button class="lift" data-act="act-open" data-id="' + id + '"><span class="lift-a"><b>' + esc(d.named ? 'Other activities' : d.kind === 'walk' ? 'Walks' : d.name) + '</b>' +
+          '<span class="sub">' + niceDate(last.date) + ', ' + plural(ss.length, 'session') + '</span></span>' +
+          '<span class="lift-b"><b>' + last.mins + ' min</b><span class="sub">' + esc(actDetail(last) || last.title) + '</span></span></button>';
+      }).join('') + '</div><button class="btn ghost" data-act="act-log">Log an activity</button></div>';
+  }
+  function activityHistory(id) {
+    var ss = L.activityIndex(S)[id], d = L.actDef(id);
+    if (!ss || !ss.length) { closeSheet(); render(); return; }
+    var walk = d.kind === 'walk', useClimb = walk && ss.some(function (x) { return x.climb > 0; }), tot = 0, best = 0;
+    ss.forEach(function (x) { tot += x.mins; best = Math.max(best, useClimb ? (x.climb || 0) : x.mins); });
+    var h = '<h2>' + esc(d.named ? 'Other activities' : walk ? 'Walks' : d.name) + '</h2>' +
+      '<div class="lift-top"><div><span class="sub">' + (useClimb ? 'Biggest climb' : 'Longest') + '</span><b>' + fmt(best) + (useClimb ? ' ft' : ' min') + '</b></div>' +
+      '<div><span class="sub">Total time</span><b>' + fmt(tot) + ' min</b></div></div>';
+    var se = { pts: ss.map(function (x) { return { v: useClimb ? (x.climb || 0) : x.mins, date: x.date, text: x.mins + ' min' + (actDetail(x) ? ', ' + actDetail(x) : '') }; }),
+      note: useClimb ? 'Feet climbed each session: speed times incline times time.' : 'Minutes each session.' };
+    if (ss.length >= 2) h += liftChart(se) + '<p class="sub">' + se.note + '</p>';
+    h += '<table><thead><tr><th>Date</th><th>What</th><th>kcal</th><th><span class="vh">Remove</span></th></tr></thead><tbody>' + ss.slice().reverse().slice(0, 40).map(function (x) {
+      return '<tr><td>' + niceDate(x.date) + '</td><td>' + esc((d.named ? x.title + ', ' : '') + x.mins + ' min' + (actDetail(x) ? ', ' + actDetail(x) : '') + (x.climb > 0 ? ', ' + fmt(x.climb) + ' ft' : '')) + '</td><td>' + fmt(x.kcal || 0) + '</td>' +
+        '<td><button class="f-del" data-act="act-del" data-id="' + id + '" data-wid="' + esc(x.wid) + '" aria-label="Remove the entry from ' + niceDate(x.date) + '">&times;</button></td></tr>';
+    }).join('') + '</tbody></table><div class="row-btn"><button class="btn" data-act="sheet-close">Done</button><button class="btn ghost" data-act="act-log">Log another</button></div>';
+    openSheet(h);
+  }
+  function removeActivity(id, wid) {
+    Object.keys(S.days).forEach(function (d) {
+      var day = S.days[d], n = day.workouts.length;
+      day.workouts = day.workouts.filter(function (w) { return !(w.id === wid && w.act); });
+      if (day.workouts.length !== n) markDay(d);
+    });
+    commit({ quiet: true });
+    activityHistory(id);
   }
 
   // ------------------------------------------------------------------ Workout player
@@ -688,10 +815,11 @@
   function showReward(rec, r, s, mon, wkBefore, newLevel, news, oldLevel) {
     var z = Plan.SIZES[rec.size], goal = S.profile.weeklyGoal || 1000, wk = L.weekXP(S, mon), el = $('reward');
     var pct = function (v) { return Math.min(100, 100 * v / goal).toFixed(1) + '%'; };
-    var h = '<div class="rw"><div class="rw-cap"><span>' + esc(s.title) + ', ' + z.label + '</span>' + spud(L.rankIndex(oldLevel || level()), { gear: gearNow() }) + '</div>' +
+    var h = '<div class="rw"><div class="rw-cap"><span>' + esc(s.title) + ', ' + (rec.act ? rec.mins + ' min' : z.label) + '</span>' + spud(L.rankIndex(oldLevel || level()), { gear: gearNow() }) + '</div>' +
       '<div class="rw-stage">' + barSVG(mon, { big: true, dropId: rec.id }) + '<canvas id="rwFx" aria-hidden="true"></canvas></div>' +
       '<div class="rw-xp" aria-label="Plus ' + rec.xp + ' XP"><span id="rwXp">+' + rec.xp + '</span><small>XP</small></div>' +
-      '<div class="lines late" style="--d:1s"><div><span>' + PLATE_NAME[z.plate] + ', ' + rec.sets + ' of ' + rec.setsTotal + ' sets</span><b>' + r.base + '</b></div>' +
+      '<div class="lines late" style="--d:1s"><div><span>' + PLATE_NAME[z.plate] + ', ' + (rec.act ? plural(rec.mins, 'minute') : rec.sets + ' of ' + rec.setsTotal + ' sets') + '</span><b>' + r.base + '</b></div>' +
+      (r.notes || []).map(function (x) { return '<div><span>' + esc(x) + '</span><b></b></div>'; }).join('') +
       (r.streak ? '<div><span>Streak bonus, ' + r.streakPct + '%</span><b>+' + r.streak + '</b></div>' : '') +
       (r.lucky ? '<div><span>Chalk bonus, a lucky ' + r.luckyPct + '%</span><b>+' + r.lucky + '</b></div>' : '') +
       (r.frac < 0.8 ? '<div><span class="sub">Bonuses kick in at 80% of the sets.</span><b></b></div>' : '') +
@@ -775,7 +903,7 @@
     if (!el) return;
     if (!list.length) {
       el.innerHTML = '<div class="card"><h2>No lifts logged yet</h2><p>In a lifting session, type the weight and reps for each set as you tick it off. Each lift then shows up here with your current numbers, your best set and a trend.</p>' +
-        '<button class="btn" data-act="tab" data-tab="train">Pick a session</button></div>';
+        '<button class="btn" data-act="tab" data-tab="train">Pick a session</button></div>' + activityCard();
       return;
     }
     var st = L.stats(S, today()), wk = L.liftedInWeek(S, L.mondayOf(today()));
@@ -785,7 +913,7 @@
       var rows = list.filter(function (x) { return ar[1].indexOf(x.k) >= 0; }).sort(function (a, b) { return ar[1].indexOf(a.k) - ar[1].indexOf(b.k) || (b.current - a.current) || b.t - a.t; });
       if (rows.length) h += '<div class="card"><h2>' + ar[0] + '</h2><div class="lift-list">' + rows.map(liftRow).join('') + '</div></div>';
     });
-    el.innerHTML = h;
+    el.innerHTML = h + activityCard();
   }
   // One number per session for the chart: estimated max for loaded lifts, reps or added weight for bodyweight ones.
   function liftSeries(x) {
@@ -1114,6 +1242,7 @@
       '<p><b>Workouts load plates.</b> 5 minutes is 50 XP, 15 is 100, 25 is 150, 40 is 200 and 55 is 250, scaled by the sets you finish. Finish at least 80% and a streak bonus applies (10% from day 3, 20% from day 7), plus a lucky chalk bonus that sometimes adds 10, 25 or 50%.</p>' +
       '<p><b>Food counts too.</b> Your first three entries each day are 10 XP apiece. Closing out the day earns up to 60 XP for landing in your calorie range and 40 for protein. A day in range adds a steel change plate to the bar.</p>' +
       '<p><b>The range is lopsided on purpose.</b> It runs from 15% under your target to 5% over, and its low end never drops below 1,500 kcal for men or 1,200 for women. Eating far below it earns nothing, because starving the plan costs muscle.</p>' +
+      '<p><b>Other activity.</b> A walk, ride, swim, class or game you log yourself earns the plate for its minutes: 5, 15, 25, 40 or 55 and up. It counts toward the streak like any session.</p>' +
       '<p><b>Records.</b> Log weight and reps on a lift and beat your best set, by a rep or by weight, for 10 XP. Up to 30 a workout.</p>' +
       '<p><b>Your potato.</b> It changes form at each new rank and picks up gear from streaks, records and weekly goals. Tap it to see what is next.</p>' +
       '<p><b>Quests.</b> Three a day at 25 XP each, and 25 more for all three.</p>' +
@@ -1174,6 +1303,14 @@
     },
     setup: function () { setupSheet(); },
     potato: function () { potatoSheet(); },
+    'act-log': function () { if (ui.active) { toast('Finish or discard the workout in progress first.'); return; } activitySheet(); },
+    'act-eff': function (el) { $('actForm').dataset.eff = el.dataset.v; Array.prototype.forEach.call(el.parentNode.children, function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); }); previewActivity(); },
+    'act-open': function (el) { activityHistory(el.dataset.id); },
+    'act-del': function (el) {
+      openSheet('<h2>Remove this entry?</h2><p>The activity, its plate and its XP are deleted.</p>' +
+        '<div class="row-btn"><button class="btn" data-act="act-del-yes" data-id="' + esc(el.dataset.id) + '" data-wid="' + esc(el.dataset.wid) + '">Remove</button><button class="btn ghost" data-act="act-open" data-id="' + esc(el.dataset.id) + '">Keep it</button></div>');
+    },
+    'act-del-yes': function (el) { removeActivity(el.dataset.id, el.dataset.wid); },
     lift: function (el) { liftSheet(el.dataset.id); },
     'lift-del': function (el) {
       openSheet('<h2>Remove this entry?</h2><p>The sets logged for this lift in that workout are deleted. The workout, its plate and its XP stay.</p>' +
@@ -1241,6 +1378,7 @@
         if (!S.profile.startWeight) { S.profile.startWeight = getDay(t).weight; markProfile(); }
         markDay(t); commit(); toast('Logged ' + getDay(t).weight + ' lb.');
       } else if (ev.target.id === 'setupForm') saveSetup();
+      else if (ev.target.id === 'actForm') saveActivity();
       else if (ev.target.id === 'lockMakeForm') makeLock();
     });
     document.addEventListener('input', function (ev) {
@@ -1252,6 +1390,8 @@
         persistActive(); paintEx(key);
       }
       else if (el.closest && el.closest('#setupForm')) previewSetup();
+      else if (el.id === 'acKind') fillActivity();
+      else if (el.closest && el.closest('#actForm')) previewActivity();
     });
     document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (!$('sheet').hidden) closeSheet(); else if (!$('reward').hidden) closeReward(); });
     var overChart = function (ev) { if (ev.target.closest && ev.target.closest('#wChart')) chartHover(ev); else chartLeave(); };
@@ -1264,7 +1404,10 @@
       maintenance();
     };
     document.addEventListener('visibilitychange', function () { if (!document.hidden) newDay(); });
-    document.addEventListener('change', function (ev) { if (ev.target.id === 'backupFile' && ev.target.files && ev.target.files[0]) readBackup(ev.target.files[0]); });
+    document.addEventListener('change', function (ev) {
+      if (ev.target.id === 'backupFile' && ev.target.files && ev.target.files[0]) readBackup(ev.target.files[0]);
+      else if (ev.target.id === 'acKind') fillActivity();
+    });
     setInterval(newDay, 60000);
   }
 

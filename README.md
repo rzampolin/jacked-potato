@@ -27,6 +27,7 @@ This is a lock screen, not strong security. The code in this repo is public, so 
 - Knee- and back-friendly starting points. Every move is a ladder with easier and harder versions.
 - A daily calorie range and protein target from a standard resting-burn formula. The range deliberately gives no points for eating far under it.
 - Set-by-set logging for lifts. The **Lifts** tab keeps your current numbers, best sets and a trend for each one, and beating a best set earns XP.
+- A log for anything else you do: walks with speed and incline, rides, swims, classes. Each earns a plate for its minutes.
 - A potato that changes form at each of twelve ranks and picks up gear from streaks, records and weekly goals.
 
 The numbers are estimates, not medical advice. Sharp pain, swelling or a joint that gives way are reasons to stop and get it checked.

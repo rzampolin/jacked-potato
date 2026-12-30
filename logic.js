@@ -102,7 +102,7 @@
     var ids = [movePool[h % movePool.length], fuel, habit];
     var tot = dayTotals(day), W = day.workouts || [];
     var checks = {
-      train25: W.some(function (w) { return w.mins >= 25 && w.setsTotal && w.sets / w.setsTotal >= 0.8; }),
+      train25: W.some(function (w) { return w.mins >= 25 && (w.act || (w.setsTotal && w.sets / w.setsTotal >= 0.8)); }),
       allsets: W.some(function (w) { return w.setsTotal && w.sets >= w.setsTotal; }),
       any: W.length > 0,
       snack: W.some(function (w) { return w.type === 'mobility'; }),
@@ -145,6 +145,49 @@
   var MET = { lower: 5, upper: 4.5, full: 5, mobility: 2.5, cardio: 6.5 };
   function workoutKcal(type, mins, weightLb) {
     return Math.round(((MET[type] || 4) - 1) * (weightLb || 200) * 0.45359237 * mins / 60);
+  }
+
+  // ---------- activities you log yourself: walks, rides, swims, classes
+  // met = effort [easy, steady, hard], rough values from the Compendium of Physical Activities. Walks use speed and incline instead.
+  var ACTS = [
+    { id: 'walk', name: 'Walk or incline walk', kind: 'walk', type: 'cardio' },
+    { id: 'spin', name: 'Stationary bike', met: [3.5, 6.8, 8.8], type: 'cardio' },
+    { id: 'bike', name: 'Bike ride', met: [4, 6.8, 10], type: 'cardio' },
+    { id: 'ellip', name: 'Elliptical', met: [4, 5, 7], type: 'cardio' },
+    { id: 'row', name: 'Rowing machine', met: [4.8, 7, 8.5], type: 'cardio' },
+    { id: 'stairs', name: 'Stair climber', met: [5, 7.5, 9], type: 'cardio' },
+    { id: 'swim', name: 'Swim', met: [4.5, 6, 8.5], type: 'cardio' },
+    { id: 'hike', name: 'Hike', met: [5.3, 6, 7.3], type: 'cardio' },
+    { id: 'run', name: 'Run or jog', met: [7, 9, 11], type: 'cardio' },
+    { id: 'sport', name: 'Sport or pickup game', met: [4.5, 6.5, 8], type: 'cardio' },
+    { id: 'yoga', name: 'Yoga or stretch class', met: [2.3, 3, 4], type: 'mobility' },
+    { id: 'other', name: 'Something else', met: [3.5, 5.5, 8], type: 'cardio', named: true }
+  ];
+  function actDef(id) { for (var i = 0; i < ACTS.length; i++) if (ACTS[i].id === id) return ACTS[i]; return null; }
+  // ACSM walking equation (running one above 4.5 mph): oxygen cost from speed and grade, as a multiple of rest.
+  function walkMet(mph, inclinePct) {
+    var v = mph * 26.8224, g = (inclinePct || 0) / 100, run = mph > 4.5;
+    return ((run ? 0.2 : 0.1) * v + (run ? 0.9 : 1.8) * v * g + 3.5) / 3.5;
+  }
+  function sizeForMins(m) { return m >= 55 ? 's55' : m >= 40 ? 's40' : m >= 25 ? 's25' : m >= 15 ? 's15' : m >= 5 ? 'snack' : null; }
+  // v = { act, mins, mph, incline, effort (0 to 2) }. Calories are above resting, like the built-in sessions.
+  function activityCalc(v, weightLb) {
+    var def = actDef(v.act); if (!def || !(v.mins > 0)) return null;
+    var walk = def.kind === 'walk', met = walk ? walkMet(v.mph, v.incline) : def.met[v.effort == null ? 1 : v.effort];
+    var out = { met: met, size: sizeForMins(v.mins), kcal: Math.round((met - 1) * (weightLb || 200) * 0.45359237 * v.mins / 60) };
+    if (walk) { out.dist = Math.round(v.mph * v.mins / 60 * 100) / 100; out.climb = Math.round(v.mph * v.mins / 60 * 5280 * (v.incline || 0) / 100); }
+    return out;
+  }
+  function activityIndex(state) {
+    var idx = {};
+    Object.keys(state.days).sort().forEach(function (d) {
+      (state.days[d].workouts || []).forEach(function (w) {
+        if (!w.act || !actDef(w.act)) return;
+        (idx[w.act] || (idx[w.act] = [])).push({ date: d, at: w.at || 0, wid: w.id, title: w.title, mins: +w.mins || 0, mph: w.mph, incline: w.incline, dist: w.dist, climb: w.climb, effort: w.effort, kcal: w.kcal, xp: w.xp });
+      });
+    });
+    Object.keys(idx).forEach(function (id) { idx[id].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.at - b.at; }); });
+    return idx;
   }
 
   // ---------- lifts: every logged set, by movement and rung
@@ -349,6 +392,7 @@
     dstr: dstr, parseD: parseD, addDays: addDays, diffDays: diffDays, dow: dow, mondayOf: mondayOf, weekDates: weekDates, hash: hash,
     emptyDay: emptyDay, dayOf: dayOf, levelNeed: levelNeed, levelInfo: levelInfo, rankTitle: rankTitle, rankIndex: rankIndex, ranks: RANKS, xpForLevel: xpForLevel,
     targets: targets, dayTarget: dayTarget, band: bandOf,
+    acts: ACTS, actDef: actDef, walkMet: walkMet, sizeForMins: sizeForMins, activityCalc: activityCalc, activityIndex: activityIndex,
     setScore: setScore, bestSet: bestSet, liftBest: liftBest, estMax: estMax, liftIndex: liftIndex, liftList: liftList, liftedInWeek: liftedInWeek, gear: gear, currentWeight: currentWeight, dayTotals: dayTotals, closeScore: closeScore,
     questsFor: questsFor, dayXP: dayXP, totalXP: totalXP, weekXP: weekXP, workoutXP: workoutXP, workoutKcal: workoutKcal,
     isActive: isActive, streak: streak, bestStreak: bestStreak, passGap: passGap, recommend: recommend,
