@@ -28,7 +28,9 @@
   }
   var RANKS = [[1, 'Raw spud'], [2, 'Scrubbed'], [3, 'Peeled'], [5, 'Parboiled'], [7, 'Baked'], [10, 'Twice baked'],
     [13, 'Loaded'], [16, 'Fully loaded'], [20, 'Spud stud'], [25, 'Tater titan'], [32, 'Ex-couch potato'], [40, 'Jacked potato']];
-  function rankTitle(level) { var t = RANKS[0][1]; RANKS.forEach(function (r) { if (level >= r[0]) t = r[1]; }); return t; }
+  function rankIndex(level) { var i = 0; RANKS.forEach(function (r, k) { if (level >= r[0]) i = k; }); return i; }
+  function rankTitle(level) { return RANKS[rankIndex(level)][1]; }
+  function xpForLevel(n) { var s = 0; for (var k = 1; k < n; k++) s += levelNeed(k); return s; }
 
   // ---------- calories
   // Mifflin-St Jeor resting burn, times a day-job factor, minus 500 kcal per lb/week of planned loss.
@@ -41,8 +43,16 @@
     var raw = maint - (p.pace || 1) * 500;
     var kcal = Math.max(floor, Math.round(raw / 10) * 10);
     var protein = Math.max(80, Math.min(200, Math.round(weightLb * 0.7 / 5) * 5));
-    return { bmr: Math.round(bmr), maint: Math.round(maint), kcal: kcal, protein: protein,
-      lo: Math.round(kcal * 0.85), hi: Math.round(kcal * 1.05), floored: raw < floor };
+    // The range runs 15% under to 5% over the target, but its low end never drops below the floor.
+    var lo = Math.max(floor, Math.round(kcal * 0.85)), hi = Math.max(Math.round(kcal * 1.05), lo + 200);
+    var nlo = Math.max(Math.round(kcal * 0.75), Math.round(floor * 0.9));
+    return { bmr: Math.round(bmr), maint: Math.round(maint), kcal: kcal, protein: protein, lo: lo, hi: hi, nlo: nlo, floor: floor,
+      floored: raw < floor, realPace: (maint - kcal) * 7 / 3500 };
+  }
+  // What a day remembers of its targets. Days saved before the floor existed carry only kcal and protein.
+  function dayTarget(t) { return t ? { kcal: t.kcal, protein: t.protein, lo: t.lo, hi: t.hi, nlo: t.nlo } : null; }
+  function bandOf(t) {
+    return { lo: t.lo || Math.round(t.kcal * 0.85), hi: t.hi || Math.round(t.kcal * 1.05), nlo: t.nlo || Math.round(t.kcal * 0.75), nhi: Math.round(t.kcal * 1.15) };
   }
   function currentWeight(state, asOf) {
     var best = null, bestDate = '';
@@ -60,10 +70,10 @@
   // The range is lopsided on purpose: eating far under target earns nothing.
   function closeScore(tot, t) {
     if (!t) return { calXP: 0, proXP: 0, band: 'none' };
-    var lo = t.kcal * 0.85, hi = t.kcal * 1.05, band, calXP;
+    var b = bandOf(t), lo = b.lo, hi = b.hi, band, calXP;
     if (tot.kcal >= lo && tot.kcal <= hi) { band = 'in'; calXP = 60; }
-    else if (tot.kcal > hi && tot.kcal <= t.kcal * 1.15) { band = 'near-over'; calXP = 30; }
-    else if (tot.kcal < lo && tot.kcal >= t.kcal * 0.75) { band = 'near-under'; calXP = 30; }
+    else if (tot.kcal > hi && tot.kcal <= Math.max(b.nhi, hi)) { band = 'near-over'; calXP = 30; }
+    else if (tot.kcal < lo && tot.kcal >= b.nlo) { band = 'near-under'; calXP = 30; }
     else if (tot.kcal > hi) { band = 'over'; calXP = 0; }
     else { band = 'under'; calXP = 0; }
     var proXP = tot.protein >= t.protein ? 40 : (tot.protein >= t.protein * 0.8 ? 20 : 0);
@@ -137,6 +147,60 @@
     return Math.round(((MET[type] || 4) - 1) * (weightLb || 200) * 0.45359237 * mins / 60);
   }
 
+  // ---------- lifts: every logged set, by movement and rung
+  // A set is [weight, reps]; either can be null. Higher score is better. Sets with no reps cannot set a record.
+  function setScore(set, mode) {
+    var w = set[0], r = set[1];
+    if (!(r > 0)) return null;
+    if (mode === 'bw') return (w > 0 ? w : 0) * 1000 + r;
+    if (mode === 'assist') return -(w > 0 ? w : 0) * 1000 + r;
+    return w > 0 ? w * (1 + r / 30) : null;
+  }
+  function bestSet(sets, mode) {
+    var b = null;
+    (sets || []).forEach(function (x) { var sc = setScore(x, mode); if (sc != null && (!b || sc > b.score)) b = { set: x, score: sc }; });
+    return b;
+  }
+  function liftBest(sessions, mode) {
+    var b = null;
+    (sessions || []).forEach(function (x) { var y = bestSet(x.sets, mode); if (y && (!b || y.score > b.score)) b = { set: y.set, score: y.score, date: x.date }; });
+    return b;
+  }
+  function estMax(set) { return set && set[0] > 0 && set[1] > 0 ? set[0] * (1 + set[1] / 30) : null; }
+  function volume(sets) { var v = 0; (sets || []).forEach(function (x) { if (x[0] > 0 && x[1] > 0) v += x[0] * x[1]; }); return v; }
+  function goodLift(l) { return !!l && !!Plan.MOVES[l.k] && !!Plan.MOVES[l.k].tiers[l.t] && Array.isArray(l.sets) && l.sets.length > 0; }
+  function liftIndex(state) {
+    var idx = {};
+    Object.keys(state.days).sort().forEach(function (d) {
+      (state.days[d].workouts || []).forEach(function (w) {
+        (w.lifts || []).forEach(function (l) {
+          if (!goodLift(l)) return;
+          var id = l.k + ':' + l.t;
+          (idx[id] || (idx[id] = [])).push({ date: d, at: w.at || 0, wid: w.id, sets: l.sets });
+        });
+      });
+    });
+    Object.keys(idx).forEach(function (id) { idx[id].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.at - b.at; }); });
+    return idx;
+  }
+  function liftList(state) {
+    var idx = liftIndex(state), tiers = state.profile.tiers;
+    return Object.keys(idx).map(function (id) {
+      var p = id.split(':'), k = p[0], t = +p[1], v = Plan.MOVES[k].tiers[t], mode = Plan.modeOf(k, t), ss = idx[id];
+      var last = ss[ss.length - 1], prev = ss.length > 1 ? ss[ss.length - 2] : null, lb = bestSet(last.sets, mode), pb = prev ? bestSet(prev.sets, mode) : null;
+      var heavy = last.sets.slice().sort(function (a, b) { return (b[0] || 0) - (a[0] || 0); })[0];
+      return { id: id, k: k, t: t, name: v.n, reps: v.r, mode: mode, unit: Plan.repUnit(v.r), rungs: Plan.MOVES[k].tiers.length,
+        current: Plan.tierOf(tiers, k) === t, sessions: ss, last: last, lastTop: lb ? lb.set : heavy, best: liftBest(ss, mode),
+        trend: lb && pb ? (lb.score > pb.score ? 1 : lb.score < pb.score ? -1 : 0) : null };
+    });
+  }
+  function liftedOn(day) {
+    var v = 0;
+    ((day && day.workouts) || []).forEach(function (w) { (w.lifts || []).forEach(function (l) { if (goodLift(l) && Plan.modeOf(l.k, l.t) !== 'assist') v += volume(l.sets); }); });
+    return v;
+  }
+  function liftedInWeek(state, mon) { var v = 0; weekDates(mon).forEach(function (d) { v += liftedOn(state.days[d]); }); return Math.round(v); }
+
   // ---------- streaks: a day counts if you trained, closed out the food log, or spent a rest-day pass
   function isActive(day) { return !!day && ((day.workouts && day.workouts.length > 0) || !!day.closed || !!day.pass); }
   function streak(state, today) {
@@ -209,11 +273,12 @@
 
   // ---------- stats and badges
   function stats(state, today) {
-    var s = { workouts: 0, sets: 0, mins: 0, mobility: 0, red: 0, closed: 0, proteinDays: 0 };
+    var s = { workouts: 0, sets: 0, mins: 0, mobility: 0, red: 0, closed: 0, proteinDays: 0, prs: 0, lifted: 0 };
     for (var d in state.days) {
       var x = state.days[d];
+      s.lifted += liftedOn(x);
       (x.workouts || []).forEach(function (w) {
-        s.workouts++; s.sets += +w.sets || 0; s.mins += +w.mins || 0;
+        s.workouts++; s.sets += +w.sets || 0; s.mins += +w.mins || 0; s.prs += +w.prs || 0;
         if (w.type === 'mobility') s.mobility++;
         if (w.size === 's55') s.red++;
       });
@@ -223,6 +288,7 @@
     for (var d2 in state.days) weeks[mondayOf(d2)] = true;
     Object.keys(weeks).forEach(function (m) { if (weekXP(state, m) >= goal) hit++; });
     s.weeksHit = hit;
+    s.lifted = Math.round(s.lifted);
     s.xp = totalXP(state);
     s.level = levelInfo(s.xp).level;
     s.streak = streak(state, today);
@@ -258,6 +324,8 @@
     { id: 'week4', name: 'Four loaded bars', how: 'Hit 4 weekly goals', ok: function (s) { return s.weeksHit >= 4; } },
     { id: 's7', name: 'Seven straight', how: 'Reach a 7-day streak', ok: function (s) { return s.best >= 7; } },
     { id: 's30', name: 'Thirty straight', how: 'Reach a 30-day streak', ok: function (s) { return s.best >= 30; } },
+    { id: 'pr1', name: 'Chalked up', how: 'Beat your best set on a lift', ok: function (s) { return s.prs >= 1; } },
+    { id: 'pr10', name: 'Ten records', how: 'Set 10 lift records', ok: function (s) { return s.prs >= 10; } },
     { id: 'log7', name: 'Honest week', how: 'Close out 7 food logs', ok: function (s) { return s.closed >= 7; } },
     { id: 'pro10', name: 'Protein habit', how: 'Hit protein on 10 days', ok: function (s) { return s.proteinDays >= 10; } },
     { id: 'd5', name: 'Down 5', how: 'Lose 5 lb from your start', ok: function (s) { return s.lost >= 5; } },
@@ -267,11 +335,21 @@
     { id: 'l10', name: 'Twice baked', how: 'Reach level 10', ok: function (s) { return s.level >= 10; } }
   ];
   function badges(s) { return BADGES.map(function (b) { return { id: b.id, name: b.name, how: b.how, earned: !!b.ok(s) }; }); }
+  // Things the potato wears once you have earned them.
+  var GEAR = [
+    { id: 'sneakers', name: 'Sneakers', how: 'Finish 5 workouts', ok: function (s) { return s.workouts >= 5; } },
+    { id: 'bands', name: 'Wristbands', how: 'Reach a 7-day streak', ok: function (s) { return s.best >= 7; } },
+    { id: 'chalk', name: 'Chalked hands', how: 'Beat your best set on a lift', ok: function (s) { return s.prs >= 1; } },
+    { id: 'gold', name: 'Gold headband', how: 'Hit 4 weekly goals', ok: function (s) { return s.weeksHit >= 4; } },
+    { id: 'sprout', name: 'Lucky sprout', how: 'Reach a 30-day streak', ok: function (s) { return s.best >= 30; } }
+  ];
+  function gear(s) { return GEAR.map(function (g) { return { id: g.id, name: g.name, how: g.how, earned: !!g.ok(s) }; }); }
 
   root.Logic = {
     dstr: dstr, parseD: parseD, addDays: addDays, diffDays: diffDays, dow: dow, mondayOf: mondayOf, weekDates: weekDates, hash: hash,
-    emptyDay: emptyDay, dayOf: dayOf, levelNeed: levelNeed, levelInfo: levelInfo, rankTitle: rankTitle,
-    targets: targets, currentWeight: currentWeight, dayTotals: dayTotals, closeScore: closeScore,
+    emptyDay: emptyDay, dayOf: dayOf, levelNeed: levelNeed, levelInfo: levelInfo, rankTitle: rankTitle, rankIndex: rankIndex, ranks: RANKS, xpForLevel: xpForLevel,
+    targets: targets, dayTarget: dayTarget, band: bandOf,
+    setScore: setScore, bestSet: bestSet, liftBest: liftBest, estMax: estMax, liftIndex: liftIndex, liftList: liftList, liftedInWeek: liftedInWeek, gear: gear, currentWeight: currentWeight, dayTotals: dayTotals, closeScore: closeScore,
     questsFor: questsFor, dayXP: dayXP, totalXP: totalXP, weekXP: weekXP, workoutXP: workoutXP, workoutKcal: workoutKcal,
     isActive: isActive, streak: streak, bestStreak: bestStreak, passGap: passGap, recommend: recommend,
     projection: projection, stats: stats, badges: badges, weekSummary: weekSummary

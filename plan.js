@@ -17,22 +17,22 @@
   var MOVES = {
     // ---------- strength
     squat: { rest: 90, w: true, tiers: [
-      { n: 'Box squat to a bench', r: '8 to 10', cue: 'Sit back until you tap the bench, then stand. Start with bodyweight, then hug one dumbbell.', note: 'The bench sets a depth your knee can trust.' },
+      { n: 'Box squat to a bench', r: '8 to 10', bw: true, cue: 'Sit back until you tap the bench, then stand. Start with bodyweight, then hug one dumbbell.', note: 'The bench sets a depth your knee can trust.' },
       { n: 'Goblet squat, heels on plates', r: '8 to 10', cue: 'Dumbbell at your chest, heels on two small plates. Sit straight down between your heels.', note: 'Raised heels stand in for ankle range you have not built yet.' },
       { n: 'Goblet squat', r: '8 to 10', cue: 'Flat feet, dumbbell at your chest. Go as deep as you can with heels down and no knee pain.' },
       { n: 'Safety-bar or front squat', r: '6 to 8', cue: 'Chest tall, brace before each rep, same depth you own in the goblet squat.', note: 'Both keep your torso upright, which is easier on the lower back than a back squat.' }
     ] },
     hinge: { rest: 90, w: true, tiers: [
-      { n: 'Glute bridge', r: '12 to 15', cue: 'On your back, feet flat. Squeeze your glutes to lift your hips and hold 2 seconds at the top.', note: 'Teaches your hips to do the work your lower back has been doing.' },
+      { n: 'Glute bridge', r: '12 to 15', bw: true, cue: 'On your back, feet flat. Squeeze your glutes to lift your hips and hold 2 seconds at the top.', note: 'Teaches your hips to do the work your lower back has been doing.' },
       { n: 'Cable pull-through', r: '10 to 12', cue: 'Face away from a low cable, rope between your legs. Push your hips back, then stand tall and squeeze.' },
       { n: 'Dumbbell Romanian deadlift', r: '8 to 10', cue: 'Soft knees, hips back, slide the dumbbells down your thighs to mid-shin. Stop when your back wants to round.', note: 'You should feel hamstrings stretch, not your lower back strain.' },
       { n: 'Trap-bar deadlift, high handles', r: '6 to 8', cue: 'Stand inside the bar, hips back, chest proud. Push the floor away and stand up.', note: 'The trap bar keeps the load close to you, which spares the lower back.' }
     ] },
     single: { rest: 75, w: true, tiers: [
-      { n: 'Step-up, low step', r: '8 each side', cue: 'Whole foot on a 6-inch step. Stand up through the heel, then lower for 3 seconds.', note: 'The slow lowering is what rebuilds control around the knee.' },
-      { n: 'Split squat, hand on the rack', r: '8 each side', cue: 'Long stance, hold the rack for balance. Drop the back knee toward the floor and stand.' },
-      { n: 'Reverse lunge', r: '8 each side', cue: 'Step back, lower under control, push through the front heel to return.', note: 'Stepping back loads the knee more gently than stepping forward.' },
-      { n: 'Rear-foot-elevated split squat', r: '6 to 8 each side', cue: 'Back foot on a bench, front foot far enough forward that your shin stays close to vertical.' }
+      { n: 'Step-up, low step', r: '8 each side', bw: true, cue: 'Whole foot on a 6-inch step. Stand up through the heel, then lower for 3 seconds.', note: 'The slow lowering is what rebuilds control around the knee.' },
+      { n: 'Split squat, hand on the rack', r: '8 each side', bw: true, cue: 'Long stance, hold the rack for balance. Drop the back knee toward the floor and stand.' },
+      { n: 'Reverse lunge', r: '8 each side', bw: true, cue: 'Step back, lower under control, push through the front heel to return.', note: 'Stepping back loads the knee more gently than stepping forward.' },
+      { n: 'Rear-foot-elevated split squat', r: '6 to 8 each side', bw: true, cue: 'Back foot on a bench, front foot far enough forward that your shin stays close to vertical.' }
     ] },
     hamcurl: { rest: 60, w: true, tiers: [
       { n: 'Seated leg curl', r: '10 to 12', cue: 'Curl smoothly, pause 1 second, return over 3 seconds.', note: 'Strong hamstrings back up the ACL.' },
@@ -49,7 +49,7 @@
     ] },
     push: { rest: 90, w: true, tiers: [
       { n: 'Machine chest press', r: '10 to 12', cue: 'Shoulder blades pinned back against the pad. Press, then return slowly.' },
-      { n: 'Incline push-up', r: '8 to 12', cue: 'Hands on a bench or a bar set at hip height, body in one line. Lower the bar as it gets easy.' },
+      { n: 'Incline push-up', r: '8 to 12', bw: true, cue: 'Hands on a bench or a bar set at hip height, body in one line. Lower the bar as it gets easy.' },
       { n: 'Dumbbell bench press', r: '8 to 10', cue: 'Feet planted, dumbbells over your elbows. Lower to chest level, press up and slightly in.' },
       { n: 'Barbell bench press', r: '6 to 8', cue: 'Eyes under the bar, shoulder blades squeezed. Touch your lower chest, press back over your shoulders.' }
     ] },
@@ -60,8 +60,8 @@
     ] },
     pulldown: { rest: 75, w: true, tiers: [
       { n: 'Lat pulldown', r: '10 to 12', cue: 'Slight lean back. Pull the bar to your collarbone by driving your elbows down.' },
-      { n: 'Assisted pull-up', r: '6 to 8', cue: 'Pick the assistance that gives you 6 clean reps. Full hang at the bottom, chin over at the top.' },
-      { n: 'Slow-lowering pull-up', r: '3 to 5', cue: 'Step up to the top position, then lower yourself for 5 seconds.' }
+      { n: 'Assisted pull-up', r: '6 to 8', assist: true, cue: 'Pick the assistance that gives you 6 clean reps. Full hang at the bottom, chin over at the top.' },
+      { n: 'Slow-lowering pull-up', r: '3 to 5', bw: true, cue: 'Step up to the top position, then lower yourself for 5 seconds.' }
     ] },
     press: { rest: 75, w: true, tiers: [
       { n: 'Seated dumbbell press, back supported', r: '8 to 10', cue: 'Bench one notch below upright. Press up and slightly in, lower to ear height.' },
@@ -231,12 +231,18 @@
     return Math.max(0, Math.min(max, t));
   }
 
+  // How a rung is loaded: 'load' (weight on the bar or in the hand), 'bw' (bodyweight, added weight optional),
+  // 'assist' (the number is help from the machine, so lower is better).
+  function modeOf(pattern, tier) { var mv = MOVES[pattern], v = mv && mv.tiers[tier]; return !v ? 'load' : v.assist ? 'assist' : v.bw ? 'bw' : 'load'; }
+  function repTop(r) { var m = /(\d+)(?:\s*to\s*(\d+))?/.exec(r || ''); return m ? +(m[2] || m[1]) : 0; }
+  function repUnit(r) { return /steps/.test(r) ? 'steps' : /sec/.test(r) ? 'sec' : 'reps'; }
   function item(pattern, sets, tiers, kind) {
     var mv = MOVES[pattern], t = tierOf(tiers, pattern), v = mv.tiers[t];
     return {
       key: pattern, pattern: pattern, tier: t, tierCount: mv.tiers.length,
       name: v.n, reps: v.r, cue: v.cue, note: v.note || '',
-      sets: sets, rest: kind === 'work' ? (mv.rest || 0) : 0, weighted: kind === 'work' && !!mv.w
+      sets: sets, rest: kind === 'work' ? (mv.rest || 0) : 0, weighted: kind === 'work' && !!mv.w,
+      mode: modeOf(pattern, t), top: repTop(v.r), unit: repUnit(v.r), side: /each side/.test(v.r)
     };
   }
 
@@ -267,5 +273,8 @@
     return { type: type, size: size, title: T.title, sizeLabel: S.label, subtitle: subtitle, groups: groups, totalSets: total };
   }
 
-  root.Plan = { SIZES: SIZES, MOVES: MOVES, TYPES: TYPES, TYPE_ORDER: TYPE_ORDER, buildSession: buildSession, tierOf: tierOf };
+  var AREAS = [['Lower body', ['squat', 'hinge', 'single', 'hamcurl', 'legpress', 'calf']], ['Upper body', ['push', 'row', 'pulldown', 'press', 'facepull', 'curl', 'pushdown']], ['Carries', ['carry']]];
+
+  root.Plan = { SIZES: SIZES, MOVES: MOVES, TYPES: TYPES, TYPE_ORDER: TYPE_ORDER, AREAS: AREAS, buildSession: buildSession, tierOf: tierOf,
+    modeOf: modeOf, repTop: repTop, repUnit: repUnit };
 })(typeof window !== 'undefined' ? window : globalThis);

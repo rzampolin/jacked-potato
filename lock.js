@@ -3,7 +3,7 @@
    What it does: your hosted copy will not open on a device until the passphrase has been entered there once. */
 (function () {
   'use strict';
-  var KEY = 'ltb.unlock', APP = ['plan.js', 'logic.js', 'app.js'], ITER = 600000;
+  var KEY = 'ltb.unlock', APP = ['plan.js', 'logic.js', 'spud.js', 'app.js'], ITER = 600000;
   var enc = new TextEncoder();
 
   function b64(buf) {

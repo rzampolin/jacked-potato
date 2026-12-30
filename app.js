@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var L = window.Logic, Plan = window.Plan;
-  var TABS = ['today', 'train', 'fuel', 'progress'];
+  var TABS = ['today', 'train', 'lifts', 'fuel', 'progress'];
   var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var PLATE_NAME = { steel: 'Change plate', green: 'Green plate', yellow: 'Yellow plate', blue: 'Blue plate', red: 'Red plate' };
@@ -21,11 +21,11 @@
   // ------------------------------------------------------------------ state
   function defaultProfile() {
     return { v: 1, sex: null, heightIn: null, age: null, startWeight: null, startDate: null, job: 1.3, pace: 1,
-      goalWeight: null, weeklyGoal: 1000, tiers: {}, lastW: {}, passes: 0, passWeeks: [], sound: true, recapSeen: null };
+      goalWeight: null, weeklyGoal: 1000, tiers: {}, lastW: {}, passes: 0, passWeeks: [], sound: true, recapSeen: null, gearSeen: null };
   }
   var S = { profile: defaultProfile(), days: {} };
   var ui = { tab: 'today', fuelDate: today(), active: null, pick: null, newPlateId: null, pendingPlate: null,
-    rest: null, lastLevel: null, lastDay: today(), sheetClose: null, shownWk: null, qSeen: null, qPop: {}, drop: null };
+    rest: null, lastLevel: null, lastDay: today(), sheetClose: null, shownWk: null, qSeen: null, qPop: {}, drop: null, lidx: null };
 
   var KEY = 'ltb.v1.local', LSK = { active: 'ltb.active', backupAt: 'ltb.backupAt', hint: 'ltb.installHint' };
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -35,8 +35,9 @@
     S.profile = Object.assign(defaultProfile(), (data && data.profile) || {});
     S.days = (data && data.days && typeof data.days === 'object') ? data.days : {};
     for (var d in S.days) fixDay(S.days[d], d);
+    ui.lidx = null;
   }
-  function saveMirror() { saveFailed = !lsSet(KEY, { profile: S.profile, days: S.days }); paintSync(); }
+  function saveMirror() { ui.lidx = null; saveFailed = !lsSet(KEY, { profile: S.profile, days: S.days }); paintSync(); }
   function fixDay(x, date) {
     var e = L.emptyDay(date);
     for (var k in e) if (x[k] === undefined) x[k] = e[k];
@@ -54,7 +55,7 @@
     var d = getDay(date);
     if (!d.closed && (date === today() || !d.t)) {
       var t = L.targets(S.profile, L.currentWeight(S, date));
-      d.t = t ? { kcal: t.kcal, protein: t.protein } : null;
+      d.t = L.dayTarget(t);
     }
     return d;
   }
@@ -68,14 +69,64 @@
     ui.news = questNews(opts.quiet);
     render();
     var now = level();
-    if (ui.lastLevel != null && now > ui.lastLevel && !opts.quiet) toast('Level ' + now + '. ' + L.rankTitle(now) + '.');
+    if (ui.lastLevel != null && now > ui.lastLevel && !opts.quiet) {
+      if (L.rankIndex(now) > L.rankIndex(ui.lastLevel) && $('sheet').hidden && $('reward').hidden) evolveSheet(ui.lastLevel, now);
+      else toast('Level ' + now + '. ' + L.rankTitle(now) + '.');
+    }
     ui.lastLevel = now;
+    ui.gearNews = syncGear(opts.quiet);
+  }
+
+  // ------------------------------------------------------------------ the potato
+  function spud(i, o) { return window.Spud.svg(i, o); }
+  function gearNow(st) { var g = {}; L.gear(st || L.stats(S, today())).forEach(function (x) { if (x.earned) g[x.id] = 1; }); return g; }
+  // Say so once when a new piece of gear is earned. Returns the names of anything new.
+  function syncGear(silent) {
+    var seen = S.profile.gearSeen, fresh = [], all = [];
+    L.gear(L.stats(S, today())).forEach(function (x) { if (x.earned) { all.push(x.id); if (!seen || seen.indexOf(x.id) < 0) fresh.push(x.name); } });
+    if (!fresh.length && seen) return [];
+    S.profile.gearSeen = all;
+    if (hasData()) lsSet(KEY, { profile: S.profile, days: S.days });
+    if (fresh.length && !silent && seen) toast('New gear for your potato: ' + fresh.join(', ') + '.');
+    return seen ? fresh : [];
+  }
+  function evolveHTML(from, to) {
+    var a = L.rankIndex(from), b = L.rankIndex(to);
+    if (b <= a) return '';
+    return '<div class="evo"><div class="evo-pair">' + spud(a, { cls: 'was' }) + '<span aria-hidden="true">&#8594;</span>' + spud(b, { cls: 'now', gear: gearNow() }) + '</div>' +
+      '<div><div class="evo-t">Your potato evolved</div><div class="evo-n">' + esc(L.rankTitle(to)) + '</div></div></div>';
+  }
+  function evolveSheet(from, to) {
+    chime(0.1);
+    openSheet('<h2>Level ' + to + '</h2><div class="stage evo-stage">' + evolveHTML(from, to) + '</div>' +
+      '<p class="sub">Form ' + (L.rankIndex(to) + 1) + ' of ' + L.ranks.length + '. Every rank changes how your potato looks.</p>' +
+      '<div class="row-btn"><button class="btn" data-act="sheet-close">Nice</button><button class="btn ghost" data-act="potato">See every form</button></div>');
+  }
+  function potatoSheet() {
+    var st = L.stats(S, today()), li = L.levelInfo(st.xp), cur = L.rankIndex(li.level), R = L.ranks, g = gearNow(st), next = R[cur + 1];
+    var h = '<h2>Your potato</h2><div class="stage pot-stage">' + spud(cur, { gear: g, label: 'Your potato, ' + R[cur][1] }) +
+      '<div><div class="pot-n">' + esc(R[cur][1]) + '</div><div class="sub">Form ' + (cur + 1) + ' of ' + R.length + ', level ' + li.level + '</div></div></div>';
+    if (next) {
+      var base = L.xpForLevel(R[cur][0]), goal = L.xpForLevel(next[0]);
+      h += '<div><div class="kv"><span>Next form: <strong>' + esc(next[1]) + '</strong></span><span class="sub">level ' + next[0] + '</span></div>' +
+        '<div class="meter slim" role="img" aria-label="' + Math.round(100 * (st.xp - base) / (goal - base)) + ' percent of the way to the next form" style="--v:' + (100 * (st.xp - base) / (goal - base)).toFixed(1) + '%"><i class="fill"></i></div>' +
+        '<p class="sub">' + fmt(goal - st.xp) + ' XP to go.</p></div>';
+    } else h += '<p>Final form. You became the logo.</p>';
+    h += '<div class="forms">' + R.map(function (r, i) {
+      var got = i <= cur;
+      return '<div class="form' + (i === cur ? ' cur' : '') + (got ? '' : ' lock') + '">' + spud(i, { cls: got ? '' : 'locked', gear: i === cur ? g : null }) +
+        '<b>' + esc(r[1]) + '</b><span>' + (i === cur ? 'You are here' : got ? 'Level ' + r[0] : 'Level ' + r[0]) + '</span></div>';
+    }).join('') + '</div>';
+    h += '<h3>Gear</h3><div class="badges">' + L.gear(st).map(function (x) {
+      return '<div class="badge' + (x.earned ? ' got' : '') + '"><b>' + esc(x.name) + '</b><span>' + (x.earned ? 'Wearing it' : esc(x.how)) + '</span></div>';
+    }).join('') + '</div><button class="btn" data-act="sheet-close">Done</button>';
+    openSheet(h);
   }
 
   // Tell the person the moment a quest flips to done, whichever screen they are on.
   function questState() {
     var d = L.dayOf(S, today()), view = clone(d);
-    if (!view.t) { var t = targetsNow(); view.t = t ? { kcal: t.kcal, protein: t.protein } : null; }
+    if (!view.t) view.t = L.dayTarget(targetsNow());
     return L.questsFor(view);
   }
   function questNews(silent) {
@@ -126,6 +177,7 @@
     if (spendPasses()) changed = true;
     if (changed) saveMirror();
     ui.lastLevel = level();
+    syncGear(true);
     questNews();
     render();
     maybeRecap();
@@ -304,7 +356,8 @@
     var from = ui.shownWk == null ? wk : ui.shownWk; ui.shownWk = wk;
     $('hero').innerHTML =
       '<div class="hero-top">' +
-        '<div><div class="lvl-n">Level ' + li.level + '</div><div class="lvl-t">' + esc(L.rankTitle(li.level)) + '</div>' +
+        '<button class="hero-spud" data-act="potato" aria-label="Your potato: ' + esc(L.rankTitle(li.level)) + '. See every form.">' + spud(L.rankIndex(li.level), { gear: gearNow() }) + '</button>' +
+        '<div class="hero-lvl"><div class="lvl-n">Level ' + li.level + '</div><div class="lvl-t">' + esc(L.rankTitle(li.level)) + '</div>' +
           '<div class="lvl-bar" role="img" aria-label="' + li.into + ' of ' + li.need + ' XP toward the next level"><i style="width:' + (100 * li.into / li.need).toFixed(1) + '%"></i></div>' +
           '<div class="lvl-s">' + fmt(li.need - li.into) + ' XP to level ' + (li.level + 1) + '</div></div>' +
         '<div class="streak"><div class="streak-n">' + st + '</div><div class="streak-t">day streak</div>' + pips + (streakNote ? '<div class="streak-s">' + streakNote + '</div>' : '') + '</div>' +
@@ -361,25 +414,24 @@
   }
   function bandText(tot, t) {
     if (!t) return '';
-    var lo = Math.round(t.kcal * 0.85), hi = Math.round(t.kcal * 1.05);
+    var b = L.band(t), lo = b.lo, hi = b.hi;
     if (tot.kcal < lo) return fmt(lo - tot.kcal) + ' kcal until you reach your range';
     if (tot.kcal <= hi) return 'Inside your range. ' + fmt(hi - tot.kcal) + ' kcal of room left.';
     return fmt(tot.kcal - hi) + ' kcal over your range';
   }
   function meterHTML(val, t) {
-    var max = t.kcal * 1.3;
-    return '<div class="meter" role="img" aria-label="' + fmt(val) + ' of ' + fmt(t.kcal) + ' calories" style="--v:' + Math.min(100, 100 * val / max).toFixed(1) + '%;--lo:' + (100 * 0.85 / 1.3).toFixed(1) + '%;--hi:' + (100 * 1.05 / 1.3).toFixed(1) + '%"><i class="fill"></i><i class="band"></i></div>';
+    var max = t.kcal * 1.3, b = L.band(t);
+    return '<div class="meter" role="img" aria-label="' + fmt(val) + ' of ' + fmt(t.kcal) + ' calories" style="--v:' + Math.min(100, 100 * val / max).toFixed(1) + '%;--lo:' + (100 * b.lo / max).toFixed(1) + '%;--hi:' + (100 * b.hi / max).toFixed(1) + '%"><i class="fill"></i><i class="band"></i></div>';
   }
   function dayT(date) {
     var d = L.dayOf(S, date);
     if (d.t) return d.t;
-    var t = L.targets(S.profile, L.currentWeight(S, date));
-    return t ? { kcal: t.kcal, protein: t.protein } : null;
+    return L.dayTarget(L.targets(S.profile, L.currentWeight(S, date)));
   }
   function renderFuelMini() {
     var date = today(), d = L.dayOf(S, date), tot = L.dayTotals(d), t = dayT(date), h = '<h2>Fuel today</h2>';
     if (t) {
-      h += '<div><div class="kv"><span><b>' + fmt(tot.kcal) + '</b> kcal eaten</span><span class="sub">range ' + fmt(t.kcal * 0.85) + ' to ' + fmt(t.kcal * 1.05) + '</span></div>' + meterHTML(tot.kcal, t) +
+      h += '<div><div class="kv"><span><b>' + fmt(tot.kcal) + '</b> kcal eaten</span><span class="sub">range ' + fmt(L.band(t).lo) + ' to ' + fmt(L.band(t).hi) + '</span></div>' + meterHTML(tot.kcal, t) +
         '<div class="sub">' + (d.closed ? 'Closed out for ' + (d.closed.calXP + d.closed.proXP) + ' XP.' : bandText(tot, t)) + '</div></div>' +
         '<div><div class="kv"><span><b>' + fmt(tot.protein) + '</b> g protein</span><span class="sub">target ' + t.protein + ' g</span></div>' +
         '<div class="meter slim" role="img" aria-label="' + tot.protein + ' of ' + t.protein + ' grams of protein" style="--v:' + Math.min(100, 100 * tot.protein / t.protein).toFixed(1) + '%"><i class="fill"></i></div></div>';
@@ -416,8 +468,100 @@
   function startWorkout(type, size, variant) {
     if (ui.active) { showPlayer(); toast('Finish or discard this workout first.'); return; }
     if (!Plan.buildSession(type, size, S.profile.tiers, variant)) return;
-    ui.active = { id: newId(), type: type, size: size, variant: variant || 0, startedAt: Date.now(), done: {}, w: {} };
+    ui.active = { id: newId(), type: type, size: size, variant: variant || 0, startedAt: Date.now(), done: {}, log: {} };
     persistActive(); showPlayer();
+  }
+  // ---- set logging. a.log[key][i] = { w, r, t }: what was typed for set i, and the rung it was done on.
+  function num(v, max) { var x = parseFloat(v); return isNaN(x) || x < 0 || x > max ? null : Math.round(x * 10) / 10; }
+  function lidx() { if (!ui.lidx) ui.lidx = L.liftIndex(S); return ui.lidx; }
+  function findItem(s, key) { var f = null; s.groups.forEach(function (g) { g.items.forEach(function (it) { if (it.key === key) f = it; }); }); return f; }
+  function wText(w, mode) { return mode === 'assist' ? (w > 0 ? w + ' lb assist' : 'No assist') : mode === 'bw' ? (w > 0 ? '+' + w + ' lb' : 'Bodyweight') : (w > 0 ? w + ' lb' : ''); }
+  function fmtSet(set, mode, unit) {
+    var head = wText(set[0], mode), r = set[1];
+    if (r == null) return head;
+    return (head ? head + ' \u00d7 ' : '') + r + (unit === 'reps' ? (head ? '' : ' reps') : ' ' + unit);
+  }
+  function fmtSession(sets, mode, unit) {
+    var w0 = sets[0][0];
+    if (!sets.every(function (x) { return x[0] === w0; })) return sets.map(function (x) { return fmtSet(x, mode, unit); }).join(', ');
+    var head = wText(w0, mode);
+    if (sets.every(function (x) { return x[1] == null; })) return head + ', ' + plural(sets.length, 'set');
+    return (head ? head + ' \u00d7 ' : '') + sets.map(function (x) { return x[1] == null ? '?' : x[1]; }).join(', ') + (unit === 'reps' ? (head ? '' : ' reps') : ' ' + unit);
+  }
+  // Grey numbers shown in an empty set: an earlier set today, else the same set last time.
+  function hints(a, it) {
+    var ss = lidx()[it.key + ':' + it.tier], prev = ss && ss.length ? ss[ss.length - 1] : null, log = a.log[it.key] || [], out = [];
+    var carryW = '', carryR = '', lw = S.profile.lastW[it.key + ':' + it.tier];
+    for (var i = 0; i < it.sets; i++) {
+      var ps = prev ? (prev.sets[i] || prev.sets[prev.sets.length - 1]) : null;
+      out.push({ w: carryW !== '' ? carryW : ps && ps[0] != null ? String(ps[0]) : lw ? String(lw) : '',
+        r: ps && ps[1] != null ? String(ps[1]) : carryR });
+      var e = log[i];
+      if (e && e.w != null && e.w !== '') carryW = e.w;
+      if (e && e.r != null && e.r !== '') carryR = e.r;
+    }
+    return out;
+  }
+  // Which of today's ticked sets beat everything before them. No history means no records: the first session sets the baseline.
+  function recFlags(a, it) {
+    var base = L.liftBest(lidx()[it.key + ':' + it.tier], it.mode), flags = [];
+    if (!base) return flags;
+    var run = base.score, log = a.log[it.key] || [], done = a.done[it.key] || [];
+    for (var i = 0; i < it.sets; i++) {
+      var e = log[i]; if (!done[i] || !e || (e.t != null && e.t !== it.tier)) continue;
+      var sc = L.setScore([num(e.w, 1500), num(e.r, 500)], it.mode);
+      if (sc != null && sc > run) { flags[i] = true; run = sc; }
+    }
+    return flags;
+  }
+  function repHint(it) { return it.reps.replace(/ each side| steps| sec/g, '').replace(' to ', '-'); }
+  function colNames(it) {
+    return { w: it.mode === 'assist' ? 'Assist, lb' : it.mode === 'bw' ? 'Added lb' : 'Weight, lb',
+      r: (it.unit === 'steps' ? 'Steps' : it.unit === 'sec' ? 'Seconds' : 'Reps') + (it.side ? ', each side' : '') };
+  }
+  function lastLine(it) {
+    var ss = lidx()[it.key + ':' + it.tier];
+    if (!ss || !ss.length) return '<p class="ex-last">First time logging this one. Today sets your baseline.</p>';
+    var last = ss[ss.length - 1], best = L.liftBest(ss, it.mode), txt = 'Last time, ' + niceDate(last.date) + ': ' + fmtSession(last.sets, it.mode, it.unit) + '.', nudge = '';
+    if (best && ss.length > 1) txt += ' Best set: ' + fmtSet(best.set, it.mode, it.unit) + '.';
+    if (it.top && last.sets.length >= Math.min(2, it.sets) && last.sets.every(function (x) { return x[1] >= it.top; })) {
+      var w = last.sets[last.sets.length - 1][0];
+      nudge = it.mode === 'load' && w > 0 ? 'Every set reached ' + it.top + '. Try ' + (Math.round((w + (w < 20 ? 2.5 : 5)) * 10) / 10) + ' lb today.'
+        : it.mode === 'assist' && w > 0 ? 'Every set reached ' + it.top + '. Try a little less assistance today.'
+        : it.mode === 'bw' ? 'Every set reached ' + it.top + '. Add a little weight, or tap Harder.' : '';
+    }
+    return '<p class="ex-last">' + esc(txt) + (nudge ? ' <b>' + esc(nudge) + '</b>' : '') + '</p>';
+  }
+  function setRows(a, it) {
+    var log = a.log[it.key] || [], done = a.done[it.key] || [], hs = hints(a, it), fl = recFlags(a, it), c = colNames(it);
+    var h = '<div class="srows"><div class="srow s-head" aria-hidden="true"><span></span><span>' + c.w + (it.mode === 'bw' ? ', optional' : '') + '</span><span>' + c.r + '</span><span></span></div>';
+    for (var i = 0; i < it.sets; i++) {
+      var e = log[i] || {}, on = !!done[i];
+      h += '<div class="srow' + (on ? ' on' : '') + (fl[i] ? ' pr' : '') + '" data-key="' + it.key + '" data-i="' + i + '"><span class="s-n">' + (i + 1) + '</span>' +
+        '<input type="number" inputmode="decimal" min="0" max="1500" step="any" data-f="w" aria-label="Set ' + (i + 1) + ', ' + c.w + '" value="' + esc(e.w || '') + '" placeholder="' + esc(hs[i].w || (it.mode === 'bw' ? '0' : 'lb')) + '">' +
+        '<input type="number" inputmode="numeric" min="0" max="500" step="1" data-f="r" aria-label="Set ' + (i + 1) + ', ' + c.r + '" value="' + esc(e.r || '') + '" placeholder="' + esc(hs[i].r || repHint(it)) + '">' +
+        '<button class="set" data-act="set" data-key="' + it.key + '" data-i="' + i + '" data-rest="' + it.rest + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="Set ' + (i + 1) + ' done">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><span class="s-tag">Record</span></div>';
+    }
+    return h + '</div>';
+  }
+  // Refresh one exercise in place, so typing never loses focus.
+  function paintEx(key) {
+    var a = ui.active, s = activeSession(), it = s && findItem(s, key), sec = $('player').querySelector('.ex[data-key="' + key + '"]');
+    if (!a || !it || !sec) return;
+    var done = a.done[key] || [], n = 0;
+    for (var j = 0; j < it.sets; j++) if (done[j]) n++;
+    sec.classList.toggle('all-done', n >= it.sets);
+    if (!it.weighted) return;
+    var hs = hints(a, it), fl = recFlags(a, it), log = a.log[key] || [];
+    Array.prototype.forEach.call(sec.querySelectorAll('.srow[data-i]'), function (row) {
+      var i = +row.dataset.i, e = log[i] || {}, w = row.querySelector('[data-f="w"]'), r = row.querySelector('[data-f="r"]');
+      if (document.activeElement !== w && w.value !== (e.w || '')) w.value = e.w || '';
+      if (document.activeElement !== r && r.value !== (e.r || '')) r.value = e.r || '';
+      w.placeholder = hs[i].w || (it.mode === 'bw' ? '0' : 'lb'); r.placeholder = hs[i].r || repHint(it);
+      row.classList.toggle('on', !!done[i]); row.classList.toggle('pr', !!fl[i]);
+      row.querySelector('.set').setAttribute('aria-pressed', done[i] ? 'true' : 'false');
+    });
   }
   function showPlayer() { $('player').hidden = false; renderPlayer(); }
   function hidePlayer() { $('player').hidden = true; stopRest(); }
@@ -429,22 +573,25 @@
       '<div style="flex:1;min-width:0"><div class="p-title">' + esc(s.title) + '</div><div class="p-sub pl-' + z.plate + '"><i class="disc"></i>' + z.label + ', ' + z.xp + ' XP</div></div>' +
       '<button class="link" data-act="p-quit">Discard</button></div><div class="p-body"><div class="p-in">';
     if (s.subtitle) h += '<p class="sub">' + esc(s.subtitle) + '</p>';
+    if (s.groups.some(function (g) { return g.items.some(function (it) { return it.weighted; }); })) h += '<p class="sub">Type the weight and reps, then tick the set. Grey numbers are from last time: tick to keep them. For dumbbells, log the weight of one.</p>';
     s.groups.forEach(function (g) {
       if (!g.items.length) return;
       if (s.groups.length > 1) h += '<div class="p-group">' + esc(g.name) + '</div>';
       g.items.forEach(function (it) {
-        var done = a.done[it.key] || [], all = done.filter(Boolean).length >= it.sets, wKey = it.key + ':' + it.tier, last = S.profile.lastW[wKey];
+        var done = a.done[it.key] || [], all = done.filter(Boolean).length >= it.sets;
         h += '<section class="ex' + (all ? ' all-done' : '') + '" data-key="' + it.key + '"><div class="ex-h"><h3>' + esc(it.name) + '</h3><span class="ex-r">' + (it.sets > 1 ? it.sets + ' &times; ' : '') + esc(it.reps) + '</span></div>' +
           '<p class="ex-cue">' + esc(it.cue) + '</p>' + (it.note ? '<p class="ex-note">' + esc(it.note) + '</p>' : '');
-        if (it.weighted || it.tierCount > 1) {
+        if (it.tierCount > 1) {
           h += '<div class="ex-row">';
-          if (it.weighted) h += '<label class="wt" for="w-' + it.key + '">Weight<input id="w-' + it.key + '" type="number" inputmode="decimal" min="0" max="1500" step="2.5" data-w="' + it.key + '" value="' + (a.w[it.key] != null ? esc(a.w[it.key]) : '') + '" placeholder="' + (last ? 'last ' + last : 'lb') + '">lb</label>';
-          if (it.tierCount > 1) h += '<div class="tier"><button data-act="tier" data-key="' + it.key + '" data-d="-1"' + (it.tier === 0 ? ' disabled' : '') + '>Easier</button><span>' + (it.tier + 1) + ' of ' + it.tierCount + '</span><button data-act="tier" data-key="' + it.key + '" data-d="1"' + (it.tier >= it.tierCount - 1 ? ' disabled' : '') + '>Harder</button></div>';
+          h += '<div class="tier"><button data-act="tier" data-key="' + it.key + '" data-d="-1"' + (it.tier === 0 ? ' disabled' : '') + '>Easier</button><span>' + (it.tier + 1) + ' of ' + it.tierCount + '</span><button data-act="tier" data-key="' + it.key + '" data-d="1"' + (it.tier >= it.tierCount - 1 ? ' disabled' : '') + '>Harder</button></div>';
           h += '</div>';
         }
-        h += '<div class="sets" role="group" aria-label="Sets">';
-        for (var i = 0; i < it.sets; i++) h += '<button class="set" data-act="set" data-key="' + it.key + '" data-i="' + i + '" data-rest="' + it.rest + '" aria-pressed="' + (done[i] ? 'true' : 'false') + '" aria-label="Set ' + (i + 1) + '">' + (i + 1) + '</button>';
-        h += '</div></section>';
+        if (it.weighted) h += lastLine(it) + setRows(a, it) + '</section>';
+        else {
+          h += '<div class="sets" role="group" aria-label="Sets">';
+          for (var i = 0; i < it.sets; i++) h += '<button class="set" data-act="set" data-key="' + it.key + '" data-i="' + i + '" data-rest="' + it.rest + '" aria-pressed="' + (done[i] ? 'true' : 'false') + '" aria-label="Set ' + (i + 1) + '">' + (i + 1) + '</button>';
+          h += '</div></section>';
+        }
       });
     });
     h += '</div></div><div class="p-foot"><div class="p-foot-in"><div class="p-line"><span id="pProg"></span><span class="rest" id="pRest" hidden><span id="pRestT"></span><button data-act="rest-skip">Skip</button></span></div>' +
@@ -467,12 +614,23 @@
   function stopRest() { if (ui.rest) clearInterval(ui.rest.timer); ui.rest = null; var el = $('pRest'); if (el) el.hidden = true; }
   function toggleSet(btn) {
     var a = ui.active, s = activeSession(); if (!a || !s) return;
-    var key = btn.dataset.key, i = +btn.dataset.i, arr = a.done[key] || (a.done[key] = []);
+    var key = btn.dataset.key, i = +btn.dataset.i, it = findItem(s, key), arr = a.done[key] || (a.done[key] = []);
+    if (!it) return;
+    var was = it.weighted ? recFlags(a, it) : [];
     arr[i] = !arr[i];
     btn.setAttribute('aria-pressed', arr[i] ? 'true' : 'false');
-    var sets = btn.parentNode.children.length, n = 0; for (var j = 0; j < sets; j++) if (arr[j]) n++;
-    btn.closest('.ex').classList.toggle('all-done', n >= sets);
+    if (it.weighted && arr[i]) {
+      var log = a.log[key] || (a.log[key] = []), e = log[i] || (log[i] = { w: '', r: '' }), hint = hints(a, it)[i];
+      if (!e.w && hint.w) e.w = hint.w;
+      if (!e.r && hint.r) e.r = hint.r;
+      e.t = it.tier;
+    }
+    paintEx(key);
     persistActive(); paintProgress();
+    if (it.weighted && arr[i] && recFlags(a, it)[i] && !was[i]) {
+      toast('New record: ' + it.name + ', ' + fmtSet([num(a.log[key][i].w, 1500), num(a.log[key][i].r, 500)], it.mode, it.unit) + '.');
+      try { if (navigator.vibrate) navigator.vibrate([40, 40, 120]); } catch (err) { /* ignore */ }
+    }
     var rest = +btn.dataset.rest;
     if (arr[i] && rest > 0 && countDone(a) < s.totalSets) startRest(rest); else if (!arr[i]) stopRest();
   }
@@ -481,7 +639,7 @@
     var cur = Plan.tierOf(S.profile.tiers, key), next = Math.max(0, Math.min(mv.tiers.length - 1, cur + delta));
     if (next === cur) return;
     S.profile.tiers[key] = next; markProfile();
-    delete a.w[key];
+    (a.log[key] || []).forEach(function (e, i) { if (e && !(a.done[key] || [])[i]) a.log[key][i] = { w: '', r: '' }; });
     persistActive(); saveMirror(); renderPlayer();
     toast('Switched to ' + mv.tiers[next].n + '.');
   }
@@ -493,29 +651,53 @@
     var mins = Math.max(1, Math.round(Plan.SIZES[a.size].mins * r.frac));
     var rec = { id: a.id, type: a.type, size: a.size, title: s.title, xp: r.total, sets: done, setsTotal: s.totalSets, mins: mins,
       kcal: L.workoutKcal(a.type, mins, weightNow()), feel: null, at: Date.now() };
+    var lifts = [], prs = [], idx = lidx();
+    s.groups.forEach(function (g) {
+      g.items.forEach(function (it) {
+        if (!it.weighted) return;
+        var log = a.log[it.key] || [], ticked = a.done[it.key] || [], by = {};
+        for (var i = 0; i < it.sets; i++) {
+          var e = log[i]; if (!ticked[i] || !e) continue;
+          var w = num(e.w, 1500), reps = num(e.r, 500); if (reps != null) reps = Math.round(reps);
+          if (!(w > 0) && !(reps > 0)) continue;
+          var tier = e.t != null ? e.t : it.tier;
+          (by[tier] || (by[tier] = [])).push([w > 0 ? w : null, reps > 0 ? reps : null]);
+        }
+        Object.keys(by).forEach(function (tier) {
+          var l = { k: it.key, t: +tier, sets: by[tier] }, mode = Plan.modeOf(l.k, l.t), v = Plan.MOVES[l.k].tiers[l.t];
+          lifts.push(l);
+          var before = L.liftBest(idx[l.k + ':' + l.t], mode), now = L.bestSet(l.sets, mode);
+          if (before && now && now.score > before.score) prs.push({ name: v.n, text: fmtSet(now.set, mode, Plan.repUnit(v.r)) });
+          var top = l.sets.reduce(function (m, x) { return Math.max(m, x[0] || 0); }, 0);
+          if (top > 0) S.profile.lastW[l.k + ':' + l.t] = top;
+        });
+      });
+    });
+    if (lifts.length) { rec.lifts = lifts; markProfile(); }
+    r.pr = Math.min(30, 10 * prs.length); r.prs = prs;
+    if (prs.length) { rec.prs = prs.length; rec.xp += r.pr; }
     markDay(t).workouts.push(rec);
-    var saved = false;
-    Object.keys(a.w).forEach(function (key) { var v = parseFloat(a.w[key]); if (v > 0 && Plan.MOVES[key]) { S.profile.lastW[key + ':' + Plan.tierOf(S.profile.tiers, key)] = v; saved = true; } });
-    if (saved) markProfile();
     ui.active = null; persistActive(); hidePlayer();
     ui.tab = 'today'; ui.pick = null; ui.pendingPlate = rec.id;
     commit({ quiet: true });
     var after = level();
     clank(calm() ? 0 : 0.42);
     if (after > before) chime(calm() ? 0.2 : 1.5);
-    showReward(rec, r, s, mon, wkBefore, after > before ? after : 0, ui.news);
+    showReward(rec, r, s, mon, wkBefore, after > before ? after : 0, ui.news, before);
   }
-  function showReward(rec, r, s, mon, wkBefore, newLevel, news) {
+  function showReward(rec, r, s, mon, wkBefore, newLevel, news, oldLevel) {
     var z = Plan.SIZES[rec.size], goal = S.profile.weeklyGoal || 1000, wk = L.weekXP(S, mon), el = $('reward');
     var pct = function (v) { return Math.min(100, 100 * v / goal).toFixed(1) + '%'; };
-    var h = '<div class="rw"><div class="rw-cap"><span>' + esc(s.title) + ', ' + z.label + '</span><svg class="spud" aria-hidden="true"><use href="#spud"/></svg></div>' +
+    var h = '<div class="rw"><div class="rw-cap"><span>' + esc(s.title) + ', ' + z.label + '</span>' + spud(L.rankIndex(oldLevel || level()), { gear: gearNow() }) + '</div>' +
       '<div class="rw-stage">' + barSVG(mon, { big: true, dropId: rec.id }) + '<canvas id="rwFx" aria-hidden="true"></canvas></div>' +
-      '<div class="rw-xp" aria-label="Plus ' + r.total + ' XP"><span id="rwXp">+' + r.total + '</span><small>XP</small></div>' +
+      '<div class="rw-xp" aria-label="Plus ' + rec.xp + ' XP"><span id="rwXp">+' + rec.xp + '</span><small>XP</small></div>' +
       '<div class="lines late" style="--d:1s"><div><span>' + PLATE_NAME[z.plate] + ', ' + rec.sets + ' of ' + rec.setsTotal + ' sets</span><b>' + r.base + '</b></div>' +
       (r.streak ? '<div><span>Streak bonus, ' + r.streakPct + '%</span><b>+' + r.streak + '</b></div>' : '') +
       (r.lucky ? '<div><span>Chalk bonus, a lucky ' + r.luckyPct + '%</span><b>+' + r.lucky + '</b></div>' : '') +
-      (r.frac < 0.8 ? '<div><span class="sub">Bonuses kick in at 80% of the sets.</span><b></b></div>' : '') + questLines(news) + '</div>';
-    if (newLevel) h += '<div class="rw-lvl late" style="--d:1.5s">Level ' + newLevel + '. ' + esc(L.rankTitle(newLevel)) + '.</div>';
+      (r.frac < 0.8 ? '<div><span class="sub">Bonuses kick in at 80% of the sets.</span><b></b></div>' : '') +
+      (r.prs || []).map(function (x, i) { return '<div><span>Record: ' + esc(x.name) + ', ' + esc(x.text) + '</span><b>' + (i < 3 ? '+10' : '') + '</b></div>'; }).join('') +
+      questLines(news) + ((ui.gearNews || []).length ? '<div><span>New gear for your potato: ' + esc(ui.gearNews.join(', ')) + '</span><b></b></div>' : '') + '</div>';
+    if (newLevel) h += '<div class="rw-lvl late" style="--d:1.5s">' + evolveHTML(oldLevel, newLevel) + '<div>Level ' + newLevel + (L.rankIndex(newLevel) > L.rankIndex(oldLevel) ? '' : '. ' + esc(L.rankTitle(newLevel)) + '.') + '</div></div>';
     h += '<div class="late" style="--d:1.2s;display:flex;flex-direction:column;gap:8px"><div class="wk"><span class="wk-n">' + fmt(wk) + '</span> of ' + fmt(goal) + ' XP this week' + (wk >= goal && wkBefore < goal ? '. Bar loaded.' : '') + '</div>' +
       '<div class="wk-meter"><i id="rwMeter" style="width:' + pct(wkBefore) + '"></i></div></div>' +
       '<div class="late" style="--d:1.4s"><label id="feelL">How did that feel?</label><div class="seg" role="group" aria-labelledby="feelL">' +
@@ -527,7 +709,7 @@
     if (!calm()) $('rwXp').textContent = '+0';
     setTimeout(function () {
       if (el.hidden) return;
-      tween($('rwXp'), 0, r.total, 750, function (node, v) { node.textContent = '+' + v; });
+      tween($('rwXp'), 0, rec.xp, 750, function (node, v) { node.textContent = '+' + v; });
       var cv = $('rwFx'), svg = el.querySelector('.bar-svg');
       if (drop && cv && svg) { var k = svg.clientWidth / drop.W; puff(cv, drop.x * k, 30 + drop.H * k / 2, drop.h * k / 2); }
     }, hit);
@@ -580,6 +762,87 @@
     tip.textContent = msg; tip.hidden = !msg;
   }
 
+  // ------------------------------------------------------------------ Lifts
+  function liftRow(x) {
+    var cur = x.lastTop ? fmtSet(x.lastTop, x.mode, x.unit) : '', isBest = x.best && x.lastTop && L.setScore(x.lastTop, x.mode) === x.best.score;
+    var trend = x.trend === 1 ? ', up on the time before' : x.trend === -1 ? ', down on the time before' : x.trend === 0 ? ', same as the time before' : '';
+    return '<button class="lift" data-act="lift" data-id="' + x.id + '"><span class="lift-a"><b>' + esc(x.name) + '</b>' +
+      '<span class="sub">' + niceDate(x.last.date) + trend + (x.current ? '' : '. Earlier rung') + '</span></span>' +
+      '<span class="lift-b"><b>' + esc(cur || 'Logged') + '</b><span class="sub">' + (!x.best ? plural(x.sessions.length, 'session') : isBest ? (x.sessions.length > 1 ? 'Your best' : 'Baseline') : 'Best ' + esc(fmtSet(x.best.set, x.mode, x.unit))) + '</span></span></button>';
+  }
+  function renderLifts() {
+    var list = L.liftList(S), el = $('liftsBody');
+    if (!el) return;
+    if (!list.length) {
+      el.innerHTML = '<div class="card"><h2>No lifts logged yet</h2><p>In a lifting session, type the weight and reps for each set as you tick it off. Each lift then shows up here with your current numbers, your best set and a trend.</p>' +
+        '<button class="btn" data-act="tab" data-tab="train">Pick a session</button></div>';
+      return;
+    }
+    var st = L.stats(S, today()), wk = L.liftedInWeek(S, L.mondayOf(today()));
+    var h = '<div class="card"><div class="stats three">' + [[list.length, list.length === 1 ? 'lift tracked' : 'lifts tracked'], [st.prs, st.prs === 1 ? 'record' : 'records'], [fmt(wk), 'lb this week']].map(function (x) { return '<div class="stat"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>' +
+      (st.lifted > 0 ? '<p class="sub">' + fmt(st.lifted) + ' lb lifted in total, counting weight times reps. That is about ' + fmt(st.lifted * 2) + ' potatoes.</p>' : '') + '</div>';
+    Plan.AREAS.forEach(function (ar) {
+      var rows = list.filter(function (x) { return ar[1].indexOf(x.k) >= 0; }).sort(function (a, b) { return ar[1].indexOf(a.k) - ar[1].indexOf(b.k) || (b.current - a.current) || b.t - a.t; });
+      if (rows.length) h += '<div class="card"><h2>' + ar[0] + '</h2><div class="lift-list">' + rows.map(liftRow).join('') + '</div></div>';
+    });
+    el.innerHTML = h;
+  }
+  // One number per session for the chart: estimated max for loaded lifts, reps or added weight for bodyweight ones.
+  function liftSeries(x) {
+    var anyW = x.sessions.some(function (ss) { return ss.sets.some(function (q) { return q[0] > 0; }); });
+    var kind = x.mode === 'load' ? 'max' : x.mode === 'assist' ? 'assist' : anyW ? 'added' : 'reps', pts = [];
+    x.sessions.forEach(function (ss) {
+      var b = L.bestSet(ss.sets, x.mode); if (!b) return;
+      var v = kind === 'max' ? Math.round(L.estMax(b.set)) : kind === 'reps' ? b.set[1] : (b.set[0] || 0);
+      pts.push({ v: v, date: ss.date, text: fmtSet(b.set, x.mode, x.unit) });
+    });
+    var note = { max: 'Estimated one-rep max, in lb, from your best set each session. One more rep or 5 more lb both move it up.',
+      assist: 'Assistance, in lb, on your best set each session. Lower is better.', added: 'Added weight, in lb, on your best set each session.',
+      reps: (x.unit === 'reps' ? 'Reps' : x.unit === 'sec' ? 'Seconds' : 'Steps') + ' on your best set each session.' }[kind];
+    return { pts: pts, note: note, kind: kind };
+  }
+  function liftChart(se) {
+    var pts = se.pts, vals = pts.map(function (q) { return q.v; }), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var pad = Math.max(1, (hi - lo) * 0.25); lo = Math.max(0, lo - pad); hi = hi + pad;
+    var W = 340, H = 150, mg = { l: 34, r: 44, t: 14, b: 24 }, iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, o = '';
+    var X = function (i) { return mg.l + (pts.length === 1 ? iw / 2 : iw * i / (pts.length - 1)); }, Y = function (v) { return mg.t + ih * (1 - (v - lo) / (hi - lo)); };
+    [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1].forEach(function (g) {
+      o += '<line class="grid" x1="' + mg.l + '" x2="' + (W - mg.r) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '"/><text class="axis" x="' + (mg.l - 6) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(g) + '</text>';
+    });
+    o += '<path class="l-act" d="' + pts.map(function (q, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(q.v).toFixed(1); }).join('') + '"/>';
+    pts.forEach(function (q, i) { o += '<circle class="pt" cx="' + X(i).toFixed(1) + '" cy="' + Y(q.v).toFixed(1) + '" r="4.5"><title>' + niceDate(q.date) + ': ' + esc(q.text) + '</title></circle>'; });
+    var last = pts[pts.length - 1];
+    o += '<text class="endl" x="' + (X(pts.length - 1) + 9).toFixed(1) + '" y="' + (Y(last.v) + 4).toFixed(1) + '">' + last.v + '</text>';
+    o += '<text class="axis" x="' + mg.l + '" y="' + (H - 6) + '">' + niceDate(pts[0].date) + '</text><text class="axis" x="' + (W - mg.r) + '" y="' + (H - 6) + '" text-anchor="end">' + niceDate(last.date) + '</text>';
+    return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(se.note) + ' ' + pts.length + ' sessions, from ' + pts[0].v + ' to ' + last.v + '.">' + o + '</svg></div>';
+  }
+  function liftSheet(id) {
+    var x = L.liftList(S).filter(function (y) { return y.id === id; })[0];
+    if (!x) { closeSheet(); render(); return; }
+    var se = liftSeries(x), how = x.mode === 'assist' ? 'The number is help from the machine, so lower is better.' : x.mode === 'bw' ? 'Bodyweight counts. Added weight is optional.' : 'For dumbbells, the weight of one.';
+    var h = '<h2>' + esc(x.name) + '</h2><p class="sub">Rung ' + (x.t + 1) + ' of ' + x.rungs + (x.current ? '' : ', an earlier rung') + '. ' + how + '</p>' +
+      '<div class="lift-top"><div><span class="sub">Last time</span><b>' + esc(x.lastTop ? fmtSet(x.lastTop, x.mode, x.unit) : 'Logged') + '</b></div>' +
+      '<div><span class="sub">Best set' + (x.best ? ', ' + niceDate(x.best.date) : '') + '</span><b>' + esc(x.best ? fmtSet(x.best.set, x.mode, x.unit) : 'Needs reps') + '</b></div></div>';
+    if (se.pts.length >= 2) h += liftChart(se) + '<p class="sub">' + se.note + '</p>';
+    else h += '<p class="sub">Log this lift once more and a trend line appears here.</p>';
+    h += '<table><thead><tr><th>Date</th><th>Sets</th><th><span class="vh">Remove</span></th></tr></thead><tbody>' + x.sessions.slice().reverse().slice(0, 40).map(function (ss) {
+      return '<tr><td>' + niceDate(ss.date) + '</td><td>' + esc(fmtSession(ss.sets, x.mode, x.unit)) + '</td><td><button class="f-del" data-act="lift-del" data-id="' + x.id + '" data-wid="' + esc(ss.wid) + '" aria-label="Remove the entry from ' + niceDate(ss.date) + '">&times;</button></td></tr>';
+    }).join('') + '</tbody></table><button class="btn" data-act="sheet-close">Done</button>';
+    openSheet(h);
+  }
+  function removeLift(id, wid) {
+    var p = id.split(':');
+    Object.keys(S.days).forEach(function (d) {
+      S.days[d].workouts.forEach(function (w) {
+        if (w.id !== wid || !w.lifts) return;
+        w.lifts = w.lifts.filter(function (l) { return !(l.k === p[0] && l.t === +p[1]); });
+        if (!w.lifts.length) delete w.lifts;
+      });
+    });
+    commit({ quiet: true });
+    liftSheet(id);
+  }
+
   // ------------------------------------------------------------------ Fuel
   var COMMON = [
     ['Eggs, 2 scrambled', 180, 12], ['Greek yogurt, nonfat cup', 100, 17], ['Oatmeal, 1 cup cooked', 160, 6], ['Banana', 105, 1], ['Apple', 95, 0],
@@ -625,7 +888,7 @@
     var title = date === t0 ? 'Today' : date === L.addDays(t0, -1) ? 'Yesterday' : WD[L.dow(date)] + ', ' + niceDate(date);
     var h = '<div class="f-nav"><button data-act="fuel-day" data-d="-1" aria-label="Previous day">&#8249;</button><div class="f-date">' + title + '</div>' +
       '<button data-act="fuel-day" data-d="1" aria-label="Next day"' + (date >= t0 ? ' disabled' : '') + '>&#8250;</button></div>';
-    h += '<div><div class="kv"><span><span class="f-big">' + fmt(tot.kcal) + '</span> kcal</span>' + (t ? '<span class="sub">range ' + fmt(t.kcal * 0.85) + ' to ' + fmt(t.kcal * 1.05) + '</span>' : '') + '</div>';
+    h += '<div><div class="kv"><span><span class="f-big">' + fmt(tot.kcal) + '</span> kcal</span>' + (t ? '<span class="sub">range ' + fmt(L.band(t).lo) + ' to ' + fmt(L.band(t).hi) + '</span>' : '') + '</div>';
     if (t) h += meterHTML(tot.kcal, t) + '<div class="sub">' + bandText(tot, t) + '</div></div>' +
       '<div><div class="kv"><span><b>' + fmt(tot.protein) + '</b> g protein</span><span class="sub">target ' + t.protein + ' g</span></div>' +
       '<div class="meter slim" role="img" aria-label="' + tot.protein + ' of ' + t.protein + ' grams of protein" style="--v:' + Math.min(100, 100 * tot.protein / t.protein).toFixed(1) + '%"><i class="fill"></i></div></div>';
@@ -646,7 +909,7 @@
       var sc = L.closeScore(tot, t);
       var pre = !t ? 'Close out the day to keep your streak. Set your numbers to earn XP for hitting a range.'
         : sc.calXP + sc.proXP > 0 ? 'Closing now earns ' + (sc.calXP + sc.proXP) + ' XP: ' + sc.calXP + ' for calories and ' + sc.proXP + ' for protein.'
-        : sc.band === 'under' ? 'Still ' + fmt(t.kcal * 0.85 - tot.kcal) + ' kcal short of your range. Keep logging, then close out after your last meal.'
+        : sc.band === 'under' ? 'Still ' + fmt(L.band(t).lo - tot.kcal) + ' kcal short of your range. Keep logging, then close out after your last meal.'
         : 'Over the range today. Closing out still keeps your streak.';
       box = '<div class="card"><p>' + pre + '</p>' +
         '<button class="btn" data-act="close-day" data-date="' + date + '">Close out ' + (date === t0 ? 'today' : 'this day') + '</button>' +
@@ -663,12 +926,13 @@
     var after = level(), words = { 'in': 'Inside your range.', 'near-over': 'A little over your range.', 'near-under': 'A little under your range.', over: 'Over your range today.', under: 'Well under your range.', none: '' }[c.band];
     var h = '<div class="xp-big"><span>+' + (c.calXP + c.proXP) + ' XP</span></div><div class="lines">' +
       '<div><span>' + fmt(c.kcal) + ' kcal. ' + words + '</span><b>' + c.calXP + '</b></div>' +
-      '<div><span>' + fmt(c.protein) + ' g protein' + (d.t ? ' of ' + d.t.protein : '') + '</span><b>' + c.proXP + '</b></div>' + questLines(ui.news) + '</div>';
+      '<div><span>' + fmt(c.protein) + ' g protein' + (d.t ? ' of ' + d.t.protein : '') + '</span><b>' + c.proXP + '</b></div>' + questLines(ui.news) +
+      ((ui.gearNews || []).length ? '<div><span>New gear for your potato: ' + esc(ui.gearNews.join(', ')) + '</span><b></b></div>' : '') + '</div>';
     if (c.band === 'in') h += '<p>A steel change plate goes on this week\'s bar.</p>';
     if (c.band === 'over') h += '<p class="sub">One day over does not undo a week. Logging it honestly is the habit that matters, and it kept your streak.</p>';
     if (c.band === 'under') h += '<p class="sub">If a meal is missing, reopen and add it. If that was the whole day, eat closer to the range tomorrow: too little food costs muscle and energy.</p>';
     if (c.band === 'none') h += '<p class="sub">Set your numbers to earn XP for calories and protein.</p>';
-    if (after > before) h += '<div class="lvlup">Level ' + after + '. ' + esc(L.rankTitle(after)) + '.</div>';
+    if (after > before) h += (L.rankIndex(after) > L.rankIndex(before) ? '<div class="stage evo-stage">' + evolveHTML(before, after) + '</div>' : '') + '<div class="lvlup">Level ' + after + '. ' + esc(L.rankTitle(after)) + '.</div>';
     h += '<button class="btn" data-act="sheet-close">Done</button>';
     openSheet(h);
   }
@@ -755,10 +1019,12 @@
   function renderProgress() {
     var t = today(), st = L.stats(S, t), li = L.levelInfo(st.xp), proj = L.projection(S, t), p = S.profile;
     var nextRank = null; [2, 3, 5, 7, 10, 13, 16, 20, 25, 32, 40].some(function (n) { if (n > li.level) { nextRank = n; return true; } return false; });
-    $('levelCard').innerHTML = '<div class="kv"><h2 style="font-size:40px">Level ' + li.level + '</h2><span class="sub">' + fmt(st.xp) + ' XP all time</span></div><p><b>' + esc(L.rankTitle(li.level)) + '</b>' +
-      (nextRank ? '<span class="sub"> Next rank, ' + esc(L.rankTitle(nextRank)) + ', at level ' + nextRank + '.</span>' : '') + '</p>' +
+    $('levelCard').innerHTML = '<div class="lvl-row"><button class="lvl-spud" data-act="potato" aria-label="Your potato: ' + esc(L.rankTitle(li.level)) + '. See every form.">' + spud(L.rankIndex(li.level), { gear: gearNow(st) }) + '</button>' +
+      '<div><h2 style="font-size:40px;white-space:nowrap">Level ' + li.level + '</h2><p><b>' + esc(L.rankTitle(li.level)) + '</b></p>' +
+      '<p class="sub">' + (nextRank ? 'Next form, ' + esc(L.rankTitle(nextRank)) + ', at level ' + nextRank + '.' : 'Final form.') + '</p></div></div>' +
       '<div class="meter slim" role="img" aria-label="' + li.into + ' of ' + li.need + ' XP toward level ' + (li.level + 1) + '" style="--v:' + (100 * li.into / li.need).toFixed(1) + '%"><i class="fill"></i></div>' +
-      '<p class="sub">' + fmt(li.into) + ' of ' + fmt(li.need) + ' XP toward level ' + (li.level + 1) + '</p>';
+      '<p class="sub">' + fmt(li.into) + ' of ' + fmt(li.need) + ' XP toward level ' + (li.level + 1) + '. ' + fmt(st.xp) + ' XP all time.</p>' +
+      '<button class="link" data-act="potato">See every form and your gear</button>';
 
     var w = '<h2>Weight</h2>', chart = weightChart(proj), msg;
     if (!proj) msg = 'Set your numbers to see a plan line and a projection.';
@@ -807,7 +1073,7 @@
       '<div class="row2"><div><label for="suFt">Height, feet</label><input id="suFt" type="number" inputmode="numeric" min="3" max="8" value="' + ft + '"></div><div><label for="suIn">Inches</label><input id="suIn" type="number" inputmode="numeric" min="0" max="11" value="' + inch + '"></div></div>' +
       '<div class="row2"><div><label for="suAge">Age</label><input id="suAge" type="number" inputmode="numeric" min="16" max="90" value="' + (p.age || '') + '"></div><div><label for="suWeight">Weight now, lb</label><input id="suWeight" type="number" inputmode="decimal" min="70" max="700" step="0.1" value="' + (w || '') + '"></div></div>' +
       '<div><label for="suJob">Your day outside the gym</label>' + sel('suJob', [[1.3, 'Mostly sitting'], [1.45, 'On my feet a lot'], [1.6, 'Physical work']], p.job) + '</div>' +
-      '<div class="row2"><div><label for="suPace">Pace of loss</label>' + sel('suPace', [[0.5, '0.5 lb a week'], [1, '1 lb a week'], [1.5, '1.5 lb a week']], p.pace) + '</div><div><label for="suGoal">Goal weight, optional</label><input id="suGoal" type="number" inputmode="decimal" min="70" max="700" value="' + (p.goalWeight || '') + '"></div></div>' +
+      '<div class="row2"><div><label for="suPace">Pace of loss</label>' + sel('suPace', [[0.5, '0.5 lb a week'], [1, '1 lb a week'], [1.5, '1.5 lb a week'], [2, '2 lb a week'], [2.5, '2.5 lb a week']], p.pace) + '</div><div><label for="suGoal">Goal weight, optional</label><input id="suGoal" type="number" inputmode="decimal" min="70" max="700" value="' + (p.goalWeight || '') + '"></div></div>' +
       '<div><label for="suWeekly">Weekly XP goal</label>' + sel('suWeekly', [[600, '600: a light week'], [1000, '1,000: standard'], [1400, '1,400: all in']], p.weeklyGoal) + '</div>' +
       '<label class="check" for="suSound"><input id="suSound" type="checkbox"' + (p.sound ? ' checked' : '') + '>Play a plate sound when a workout ends</label>' +
       '<p id="suPreview" class="sub" role="status"></p><p id="suErr" class="err" role="alert" hidden></p>' +
@@ -823,8 +1089,9 @@
   }
   function previewSetup() {
     var v = readSetup(), t = L.targets({ sex: v.sex, heightIn: v.heightIn, age: v.age, job: v.job, pace: v.pace }, v.weight), el = $('suPreview'); if (!el) return;
-    el.textContent = t ? 'Maintenance is about ' + fmt(t.maint) + ' kcal. Your range: ' + fmt(t.kcal * 0.85) + ' to ' + fmt(t.kcal * 1.05) + ' kcal a day, with ' + t.protein + ' g protein.' +
-      (t.floored ? ' The range is held at a safe floor, so the real pace will be slower than you picked.' : '') : 'Fill in sex, height, age and weight to see your range.';
+    el.textContent = t ? 'Maintenance is about ' + fmt(t.maint) + ' kcal. Your range: ' + fmt(t.lo) + ' to ' + fmt(t.hi) + ' kcal a day, with ' + t.protein + ' g protein.' +
+      (t.floored ? ' The app will not set a target under ' + fmt(t.floor) + ' kcal, so the real pace is about ' + Math.max(0, t.realPace).toFixed(1) + ' lb a week, not ' + v.pace + '.' : '') +
+      (v.pace >= 2 ? ' This is a fast pace for someone also building strength. Hit protein every day, and if your lifts stall for two weeks, pick a slower one.' : '') : 'Fill in sex, height, age and weight to see your range.';
   }
   function saveSetup() {
     var v = readSetup(), err = '';
@@ -846,7 +1113,9 @@
     openSheet('<h2>How points work</h2>' +
       '<p><b>Workouts load plates.</b> 5 minutes is 50 XP, 15 is 100, 25 is 150, 40 is 200 and 55 is 250, scaled by the sets you finish. Finish at least 80% and a streak bonus applies (10% from day 3, 20% from day 7), plus a lucky chalk bonus that sometimes adds 10, 25 or 50%.</p>' +
       '<p><b>Food counts too.</b> Your first three entries each day are 10 XP apiece. Closing out the day earns up to 60 XP for landing in your calorie range and 40 for protein. A day in range adds a steel change plate to the bar.</p>' +
-      '<p><b>The range is lopsided on purpose.</b> It runs from 15% under your target to 5% over. Eating far below it earns nothing, because starving the plan costs muscle.</p>' +
+      '<p><b>The range is lopsided on purpose.</b> It runs from 15% under your target to 5% over, and its low end never drops below 1,500 kcal for men or 1,200 for women. Eating far below it earns nothing, because starving the plan costs muscle.</p>' +
+      '<p><b>Records.</b> Log weight and reps on a lift and beat your best set, by a rep or by weight, for 10 XP. Up to 30 a workout.</p>' +
+      '<p><b>Your potato.</b> It changes form at each new rank and picks up gear from streaks, records and weekly goals. Tap it to see what is next.</p>' +
       '<p><b>Quests.</b> Three a day at 25 XP each, and 25 more for all three.</p>' +
       '<p><b>Streak.</b> A day counts if you train, even for 5 minutes, or close out your food log. Hit the weekly goal and you bank a rest-day pass, two at most, that covers a missed day automatically.</p>' +
       '<p><b>Levels.</b> Level 2 takes 300 XP and each level after takes 100 more than the last.</p>' +
@@ -875,10 +1144,11 @@
 
   // ------------------------------------------------------------------ render and events
   function render() {
-    TABS.forEach(function (t) { $('v-' + t).hidden = t !== ui.tab; });
+    TABS.forEach(function (t) { var v = $('v-' + t); if (v) v.hidden = t !== ui.tab; });
     Array.prototype.forEach.call($('tabs').children, function (b) { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (ui.tab === 'today') renderToday();
     else if (ui.tab === 'train') renderTrain();
+    else if (ui.tab === 'lifts') renderLifts();
     else if (ui.tab === 'fuel') renderFuel();
     else renderProgress();
     paintSync();
@@ -903,6 +1173,13 @@
       ui.pick = null; commit();
     },
     setup: function () { setupSheet(); },
+    potato: function () { potatoSheet(); },
+    lift: function (el) { liftSheet(el.dataset.id); },
+    'lift-del': function (el) {
+      openSheet('<h2>Remove this entry?</h2><p>The sets logged for this lift in that workout are deleted. The workout, its plate and its XP stay.</p>' +
+        '<div class="row-btn"><button class="btn" data-act="lift-del-yes" data-id="' + esc(el.dataset.id) + '" data-wid="' + esc(el.dataset.wid) + '">Remove</button><button class="btn ghost" data-act="lift" data-id="' + esc(el.dataset.id) + '">Keep it</button></div>');
+    },
+    'lift-del-yes': function (el) { removeLift(el.dataset.id, el.dataset.wid); },
     rules: function () { rulesSheet(); },
     'sheet-close': function () { closeSheet(); },
     'su-sex': function (el) { $('setupForm').dataset.sex = el.dataset.v; Array.prototype.forEach.call(el.parentNode.children, function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); }); previewSetup(); },
@@ -969,7 +1246,11 @@
     document.addEventListener('input', function (ev) {
       var el = ev.target;
       if (el.id === 'foodName') renderSuggest();
-      else if (el.dataset && el.dataset.w && ui.active) { ui.active.w[el.dataset.w] = el.value; persistActive(); }
+      else if (el.dataset && el.dataset.f && ui.active && el.closest('.srow')) {
+        var row = el.closest('.srow'), key = row.dataset.key, arr = ui.active.log[key] || (ui.active.log[key] = []), i = +row.dataset.i;
+        (arr[i] || (arr[i] = { w: '', r: '' }))[el.dataset.f] = el.value;
+        persistActive(); paintEx(key);
+      }
       else if (el.closest && el.closest('#setupForm')) previewSetup();
     });
     document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (!$('sheet').hidden) closeSheet(); else if (!$('reward').hidden) closeReward(); });
@@ -990,6 +1271,8 @@
   // ------------------------------------------------------------------ boot
   adopt(lsGet(KEY));
   ui.active = lsGet(LSK.active) || null;
+  if (ui.active && !ui.active.log) ui.active.log = {};
+  if (ui.active && !ui.active.done) ui.active.done = {};
   if (ui.active && !Plan.buildSession(ui.active.type, ui.active.size, S.profile.tiers, ui.active.variant)) ui.active = null;
   var h0 = location.hash.slice(1);
   if (TABS.indexOf(h0) >= 0) ui.tab = h0;

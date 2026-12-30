@@ -26,6 +26,8 @@ This is a lock screen, not strong security. The code in this repo is public, so 
 - No fixed days. The app rotates the session types and keeps the same muscles from lifting two days running.
 - Knee- and back-friendly starting points. Every move is a ladder with easier and harder versions.
 - A daily calorie range and protein target from a standard resting-burn formula. The range deliberately gives no points for eating far under it.
+- Set-by-set logging for lifts. The **Lifts** tab keeps your current numbers, best sets and a trend for each one, and beating a best set earns XP.
+- A potato that changes form at each of twelve ranks and picks up gear from streaks, records and weekly goals.
 
 The numbers are estimates, not medical advice. Sharp pain, swelling or a joint that gives way are reasons to stop and get it checked.
 
@@ -35,7 +37,8 @@ The numbers are estimates, not medical advice. Sharp pain, swelling or a joint t
 |---|---|
 | `index.html` | The page and its styles |
 | `plan.js` | Exercises and session templates |
-| `logic.js` | Scoring, calorie maths, streaks, projection |
+| `logic.js` | Scoring, calorie maths, streaks, lift history, projection |
+| `spud.js` | The potato, drawn in each of its twelve forms |
 | `app.js` | Screens, saving, backup |
 | `lock.js`, `lock-config.js` | The optional site lock |
 | `sw.js` | Offline support |
